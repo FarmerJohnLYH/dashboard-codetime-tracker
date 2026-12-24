@@ -2,7 +2,7 @@
   "name": "dashboard-simple-code-time-tracker",
   "displayName": "Dashboard - a simple code time tracker",
   "description": "Local project time, document changes and editor activity tracking with a minimal dashboard.",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "publisher": "YuanhaoLiu",
   "engines": {
     "vscode": "^1.85.0",

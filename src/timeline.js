@@ -61,7 +61,7 @@ function buildTimeline(rows, meta, compact) {
       card.dwell += dwell;
       card.active += active;
       if (!compact) card.indices.push(index);
-      addFile(card, row, dwell, active, compact);
+      if (row.kind !== 'project') addFile(card, row, dwell, active, compact);
       slot += HALF_HOUR;
     } while (slot < end);
   });

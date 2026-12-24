@@ -1,16 +1,17 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {Storage}=require('../src/storage');
-async function harness(t,{nontext=false,seed=[]}={}){
- const root=await fs.mkdtemp(path.join(os.tmpdir(),'dashboard-life-')),callbacks={},messages=[],errors=[],infos=[],warnings=[],disposables=[];
+async function harness(t,{nontext=false,seed=[],prepare,sharedRoot}={}){
+ const root=sharedRoot || await fs.mkdtemp(path.join(os.tmpdir(),'dashboard-life-')),callbacks={},messages=[],errors=[],infos=[],warnings=[],disposables=[];
  if(seed.length)await new Storage(root,'prior').save(seed);
  const event=k=>fn=>{callbacks[k]=fn;return {dispose(){}}};let pane,interval,input,choice='Task',status,destination;const settings={idleMinutes:5},updates=[];
  const doc={uri:{scheme:'file',fsPath:'/a/main.c',toString:()=> 'file:///a/main.c'}};
  const v={ConfigurationTarget:{Global:1,Workspace:2},TextEditorSelectionChangeKind:{Keyboard:1,Mouse:2,Command:3},Uri:{joinPath:()=>({}),file:fsPath=>({fsPath})},StatusBarAlignment:{Left:1,Right:2},ViewColumn:{Active:1},window:{activeTextEditor:{document:doc},state:{focused:true},createStatusBarItem:(alignment,priority)=>status={alignment,priority,show(){},dispose(){}},onDidChangeActiveTextEditor:event('editor'),onDidChangeWindowState:event('focus'),onDidChangeTextEditorSelection:event('selection'),onDidChangeTextEditorVisibleRanges:event('scroll'),showErrorMessage:m=>errors.push(m),showInputBox:async()=>input,showSaveDialog:async()=>destination,showInformationMessage:m=>infos.push(m),showWarningMessage:m=>warnings.push(m),showQuickPick:async()=>choice,createWebviewPanel:()=>pane={active:true,visible:true,webview:{postMessage:d=>messages.push(d),onDidReceiveMessage:event('message')},onDidDispose:event('dispose'),onDidChangeViewState:event('view'),reveal(){}}},workspace:{fs:{writeFile:(uri,bytes)=>fs.writeFile(uri.fsPath,bytes)},getWorkspaceFolder:()=>({name:'a',uri:{toString:()=> 'file:///a'}}),getConfiguration:()=>({get:(key,fallback)=>settings[key]??fallback,update:async(key,value,target)=>{settings[key]=value;updates.push({key,value,target});}}),onDidChangeConfiguration:event('config'),onDidSaveTextDocument:event('save'),onDidChangeTextDocument:event('edit')},commands:{registerCommand:(k,fn)=>{callbacks[k]=fn;return {dispose(){}}}}};
  if(nontext){v.TabInputText=class{};v.window.tabGroups={activeTabGroup:{activeTab:{input:{}}}};}
+ prepare?.(v,event);
  const load=Module._load,si=global.setInterval,ci=global.clearInterval;delete require.cache[require.resolve('../src/extension')];Module._load=function(id,...rest){return id==='vscode'?v:load.call(this,id,...rest)};const ext=require('../src/extension');Module._load=load;
  global.setInterval=fn=>{interval=fn;return 1};global.clearInterval=()=>{};
  const context={globalStorageUri:{fsPath:root},extensionPath:path.resolve(__dirname,'..'),subscriptions:disposables};await ext.activate(context);
- t.after(async()=>{await ext.deactivate();global.setInterval=si;global.clearInterval=ci;await fs.rm(root,{recursive:true,force:true});});
+ t.after(async()=>{await ext.deactivate();global.setInterval=si;global.clearInterval=ci;if(!sharedRoot)await fs.rm(root,{recursive:true,force:true});});
  return {root,v,settings,updates,callbacks,ext,context,messages,errors,infos,warnings,destination:x=>destination=x,get pane(){return pane},get status(){return status},input:x=>input=x,choice:x=>choice=x,tick:()=>interval(),open:()=>callbacks['dashboard.open'](),ready:()=>callbacks.message({type:'ready'}),edit:()=>callbacks.edit({document:doc,contentChanges:[{text:'x',rangeLength:0,range:{start:{line:0},end:{line:0}}}]})};
 }
 function statusRow(id,date,dwell){
@@ -238,4 +239,274 @@ test('file URI uses local streaming export and retains metrics removed from tabl
  assert.equal(record.saves,1);
  assert.equal(typeof record.active,'number');
  assert.deepEqual(h.errors,[]);
+});
+
+// A webview or terminal tab can leave a split text editor in activeTextEditor.
+// Model tabs, editor and window focus independently and drive the real host timer.
+function resource(value) {
+ const url=new URL(value);
+ return {scheme:url.protocol.slice(0,-1),authority:url.host,path:url.pathname,fsPath:url.pathname,toString:()=>value};
+}
+const localRoot='file:///work', remoteRoot='vscode-remote://ssh-remote+dev/home/repo';
+const folder=value=>({uri:resource(value),name:value.split('/').at(-1)});
+
+async function projectWindow(t, roots, initialFile, shared) {
+ const clock=shared || {now:new Date(2026,10,24,9).getTime()};
+ if(!shared)t.mock.method(Date,'now',()=>clock.now);
+ const h=await harness(t,{sharedRoot:shared?.root,prepare(v,event){
+  v.TabInputText=class {constructor(uri){this.uri=uri;}};
+  v.TabInputTextDiff=class {constructor(original,modified){this.original=original;this.modified=modified;}};
+  v.TabInputNotebook=class {constructor(uri){this.uri=uri;}};
+  v.TabInputNotebookDiff=class {constructor(original,modified){this.original=original;this.modified=modified;}};
+  v.TabInputWebview=class {viewType='agent.chat';};
+  v.TabInputTerminal=class {};
+  const uri=initialFile && resource(initialFile);
+  v.window.activeTextEditor=uri ? {document:{uri}} : undefined;
+  v.window.tabGroups={
+   activeTabGroup:{activeTab:{input:uri ? new v.TabInputText(uri) : new v.TabInputWebview()}},
+   onDidChangeTabs:event('tabs'),onDidChangeTabGroups:event('groups')
+  };
+  v.workspace.workspaceFolders=roots.map(folder);
+  v.workspace.getWorkspaceFolder=uri=>v.workspace.workspaceFolders.find(f=>
+   uri.toString()===f.uri.toString() || uri.toString().startsWith(f.uri.toString()+'/'));
+  v.workspace.onDidChangeWorkspaceFolders=event('folders');
+ }});
+ const {v,callbacks}=h;
+ function tab(input) {
+  v.window.tabGroups.activeTabGroup.activeTab=input ? {input} : undefined;
+  callbacks.tabs({opened:[],closed:[],changed:[]});
+ }
+ function focus(focused) {
+  v.window.state={focused};
+  callbacks.focus(v.window.state);
+ }
+ async function advance(ticks=1) {
+  for(let i=0;i<ticks;i++){clock.now+=10000;await h.tick();}
+ }
+ async function read() {
+  const {rows,warnings}=await new Storage(h.root).read('2026-11-24');
+  assert.deepEqual(warnings,[]);
+  assert.deepEqual(h.errors,[]);
+  return rows;
+ }
+ return {h,v,callbacks,tab,focus,advance,read};
+}
+
+test('project dwell: focused Agent, terminal and empty editor count a single remote root without inventing files',async t=>{
+ const {h,v,tab,advance,read}=await projectWindow(t,[remoteRoot]);
+ await advance(2);
+ tab(new v.TabInputTerminal());
+ await advance(2);
+ tab(undefined);
+ await advance(2);
+ assert.equal(h.status.text,'$(code) 00:01');
+ const rows=await read();
+ assert.equal(rows.reduce((sum,r)=>sum+r.dwell,0),60000);
+ for(const row of rows){
+  assert.equal(row.kind,'project');
+  assert.equal(row.project,remoteRoot);
+  assert.equal(row.projectName,'repo');
+  assert.equal(row.uri,'');
+  assert.equal(row.path,'');
+  assert.equal(row.active,0);
+  assert.equal(row.keyboardEvents,0);
+  assert.equal(row.changeEvents,0);
+  assert.equal(row.saves,0);
+ }
+ await h.open();
+ await h.ready();
+ await advance(2);
+ const {groups,timeline}=h.messages.at(-1);
+ assert.equal(groups.length,1);
+ assert.equal(groups[0].dwell,60000);
+ assert.equal(groups[0].projectDwell,60000);
+ assert.deepEqual(groups[0].files,[]);
+ assert.equal(timeline.buckets[0].items[0].fileCount,0);
+ assert.equal(timeline.buckets[0].items[0].dwell,60000);
+});
+
+test('project dwell: sidebar, duplicate tab events, window switches and Dashboard never double count',async t=>{
+ const {h,v,tab,callbacks,advance,focus}=await projectWindow(t,[localRoot,remoteRoot],localRoot+'/app.js');
+ await advance();
+ // A sidebar retains the active text tab. Duplicate events must not split its time.
+ callbacks.editor(v.window.activeTextEditor);
+ callbacks.tabs({opened:[],closed:[],changed:[]});
+ await advance();
+ // The webview owns the active tab even though the text editor is still visible.
+ tab(new v.TabInputWebview());
+ await advance();
+ focus(false);
+ await advance(3);
+ focus(true);
+ await advance();
+ await h.open();
+ await h.ready();
+ await advance(2);
+ assert.equal(h.messages.at(-1).groups[0].dwell,40000);
+ h.pane.active=false;
+ callbacks.view({webviewPanel:h.pane});
+ await advance(2);
+ await h.ready();
+ const [g]=h.messages.at(-1).groups;
+ assert.equal(g.dwell,60000);
+ assert.equal(g.projectDwell,40000);
+ assert.deepEqual(g.files.map(f=>[f.path,f.dwell]),[['/work/app.js',20000]]);
+ assert.equal(h.status.text,'$(code) 00:01');
+});
+
+test('project dwell: a diff follows the modified file, then background edits cannot steal the remembered root',async t=>{
+ const {h,v,callbacks,advance,tab}=await projectWindow(t,[localRoot,remoteRoot],localRoot+'/old.c');
+ await advance();
+ tab(new v.TabInputTextDiff(resource('git:/work/old.c'),resource(remoteRoot+'/new.c')));
+ await advance();
+ v.window.activeTextEditor=undefined;
+ tab(new v.TabInputWebview());
+ callbacks.edit({document:{uri:resource(localRoot+'/auto.c')},contentChanges:[
+  {text:'generated',rangeLength:0,range:{start:{line:0},end:{line:0}}}
+ ]});
+ await advance(2);
+ await h.open();
+ await h.ready();
+ const groups=h.messages.at(-1).groups;
+ const local=groups.find(g=>g.project===localRoot),remote=groups.find(g=>g.project===remoteRoot);
+ assert.equal(local.dwell,10000);
+ assert.equal(local.added,9);
+ assert.equal(local.files.find(f=>f.path==='/work/auto.c').dwell,0);
+ assert(remote,'modified side of remote diff was not tracked');
+ assert.equal(remote.dwell,30000);
+ assert.equal(remote.projectDwell,20000);
+ assert.deepEqual(remote.files.map(f=>[f.path,f.dwell]),[['/home/repo/new.c',10000]]);
+});
+
+test('project dwell: an unknown workspace is never guessed and removing a root invalidates the remembered project',async t=>{
+ const {v,callbacks,advance,read,tab}=await projectWindow(t,[]);
+ await advance();
+ assert.deepEqual(await read(),[]);
+ const roots=[localRoot,remoteRoot,'file:///other'].map(folder);
+ v.workspace.workspaceFolders=roots;
+ callbacks.folders({added:roots,removed:[]});
+ await advance();
+ assert.deepEqual(await read(),[]);
+ const uri=resource(remoteRoot+'/main.c');
+ v.window.activeTextEditor={document:{uri}};
+ tab(new v.TabInputText(uri));
+ await advance();
+ v.window.activeTextEditor=undefined;
+ tab(new v.TabInputWebview());
+ await advance();
+ v.workspace.workspaceFolders=[roots[0],roots[2]];
+ callbacks.folders({added:[],removed:[roots[1]]});
+ await advance(2);
+ const rows=await read();
+ assert.equal(rows.reduce((sum,row)=>sum+row.dwell,0),20000);
+ assert(rows.every(row=>row.project===remoteRoot));
+});
+
+test('project dwell: timer reconciles missing callbacks after a tab or window focus change',async t=>{
+ const {v,advance,read}=await projectWindow(t,[localRoot],localRoot+'/app.js');
+ await advance();
+ v.window.tabGroups.activeTabGroup.activeTab={input:new v.TabInputWebview()};
+ v.window.activeTextEditor=undefined;
+ await advance(2);
+ const rows=await read();
+ assert.equal(rows.reduce((sum,row)=>sum+row.dwell,0),30000);
+ assert(rows.some(row=>row.kind==='project' && row.dwell>=10000));
+ v.window.state={focused:false};
+ await advance();
+ const paused=await read();
+ await advance(3);
+ assert.deepEqual(await read(),paused);
+ v.window.state={focused:true};
+ await advance(2);
+ const resumed=await read();
+ assert(resumed.reduce((sum,row)=>sum+row.dwell,0)>paused.reduce((sum,row)=>sum+row.dwell,0));
+});
+
+test('project dwell: notebook and notebook diff use real document URIs, never synthetic cell paths',async t=>{
+ const {v,tab,advance,read}=await projectWindow(t,[localRoot,remoteRoot]);
+ v.window.activeTextEditor={document:{uri:resource('vscode-notebook-cell:/work/demo.ipynb#cell')}};
+ tab(new v.TabInputNotebook(resource(localRoot+'/demo.ipynb')));
+ await advance();
+ tab(new v.TabInputNotebookDiff(resource('git:/work/demo.ipynb'),resource(remoteRoot+'/other.ipynb')));
+ await advance(2);
+ const rows=await read();
+ assert.deepEqual(rows.map(r=>[r.uri,r.project,r.dwell]),[
+  [localRoot+'/demo.ipynb',localRoot,10000],
+  [remoteRoot+'/other.ipynb',remoteRoot,20000]
+ ]);
+});
+
+test('project dwell: terminal sidebar retaining a text tab bills once; a group-only switch changes roots immediately',async t=>{
+ const {v,callbacks,advance,read}=await projectWindow(t,[localRoot,remoteRoot],localRoot+'/a.c');
+ await advance();
+ v.window.activeTerminal={name:'shell'};
+ callbacks.editor(v.window.activeTextEditor);
+ await advance();
+ // Changing only the active editor group can leave activeTextEditor stale.
+ function switchGroup(input){
+  const group={activeTab:{input}};
+  v.window.tabGroups.activeTabGroup=group;
+  callbacks.groups?.({opened:[],closed:[],changed:[group]});
+ }
+ switchGroup(new v.TabInputText(resource(remoteRoot+'/b.c')));
+ await advance(2);
+ switchGroup(new v.TabInputTerminal());
+ await advance(2);
+ const rows=await read();
+ assert.deepEqual(rows.map(r=>[r.project,r.uri,r.dwell]),[
+  [localRoot,localRoot+'/a.c',20000],
+  [remoteRoot,remoteRoot+'/b.c',20000],
+  [remoteRoot,'',20000]
+ ]);
+});
+
+test('project dwell: a focused Kiro Agent session continues across the editor idle threshold',async t=>{
+ const {h,v,tab,advance,read}=await projectWindow(t,[remoteRoot]);
+ const agent=new v.TabInputWebview();
+ agent.viewType='kiro.agent';
+ tab(agent);
+ await advance(60);
+ assert.equal(h.status.text,'$(code) 00:10');
+ const rows=await read();
+ assert.equal(rows.reduce((total,r)=>total+r.dwell,0),600000);
+ assert(rows.every(r=>r.kind==='project' && !r.active && !r.keyboardEvents && !r.changeEvents));
+});
+
+test('project dwell: unsupported folder and document schemes never produce file or project rows',async t=>{
+ const {v,tab,advance,read}=await projectWindow(t,['virtual:///work']);
+ await advance();
+ tab(new v.TabInputText(resource('virtual:///work/scratch.c')));
+ await advance();
+ tab(new v.TabInputText(resource('untitled:/scratch.c')));
+ await advance();
+ assert.deepEqual(await read(),[]);
+});
+
+test('project dwell: two IDE windows sharing storage count only the foreground window at each handoff',async t=>{
+ const shared={now:new Date(2026,10,24,9).getTime(),root:await fs.mkdtemp(path.join(os.tmpdir(),'dashboard-pair-'))};
+ t.mock.method(Date,'now',()=>shared.now);
+ const {setInterval,clearInterval}=global;
+ const a=await projectWindow(t,[localRoot],undefined,shared);
+ const b=await projectWindow(t,[remoteRoot],undefined,shared);
+ t.after(async()=>{
+  // Both harnesses installed their own fake interval for their full lifetimes.
+  Object.assign(global,{setInterval,clearInterval});
+  await fs.rm(shared.root,{recursive:true,force:true});
+ });
+ async function handoff(front,back){
+  back.focus(false);
+  front.focus(true);
+  for(let i=0;i<3;i++){
+   shared.now+=10000;
+   await front.h.tick();
+   await back.h.tick();
+  }
+ }
+ await handoff(a,b);
+ await handoff(b,a);
+ const rows=await a.read();
+ assert.equal(rows.length,2);
+ for(const root of [localRoot,remoteRoot])assert.equal(rows.find(r=>r.project===root).dwell,30000);
+ assert.equal(a.h.status.text,'$(code) 00:01');
+ assert.equal(b.h.status.text,'$(code) 00:01');
 });

@@ -40,7 +40,8 @@ class Tracker {
 
   set(target, focus, t) {
     this.tick(t);
-    if (this.focus === focus && this.target?.uri === target?.uri && this.target?.project === target?.project && this.target?.projectName === target?.projectName) return;
+    if (this.focus === focus && this.target?.kind === target?.kind && this.target?.uri === target?.uri &&
+        this.target?.project === target?.project && this.target?.projectName === target?.projectName) return;
     this.closeCurrent();
     this.target = target;
     this.focus = focus;
@@ -49,7 +50,7 @@ class Tracker {
 
   activity(t) {
     this.tick(t);
-    if (this.focus) this.activeAt = t;
+    if (this.focus && this.target?.kind !== 'project') this.activeAt = t;
   }
 
   // Match the most recent zero-dwell record per file and minute, including
@@ -130,7 +131,8 @@ class Tracker {
       const end = Math.min(t, calendar.end);
       const row = this.row(cursor, this.target, calendar);
       row.dwell += end - cursor;
-      row.active += Math.max(0, Math.min(end, this.activeAt + this.idle) - cursor);
+      // Project focus has a duration but supplies no editor interaction signal.
+      if (row.kind !== 'project') row.active += Math.max(0, Math.min(end, this.activeAt + this.idle) - cursor);
       row.end = end;
       this.revision++;
       cursor = end;
@@ -139,7 +141,7 @@ class Tracker {
 
   edit(target, changes, reason, t) {
     this.tick(t);
-    if (!changes.length) return;
+    if (!changes.length || !target || target.kind === 'project') return;
     const row = this.row(t, this.target && target.uri === this.target.uri ? this.target : target);
     row.end = Math.max(row.end, t);
     addChanges(row, changes);
@@ -154,7 +156,7 @@ class Tracker {
   interaction(kind, t) {
     if (!this.focus || !this.target) return;
     this.activity(t);
-    if (kind !== 'keyboardEvents' && kind !== 'mouseEvents') return;
+    if (this.target.kind === 'project' || (kind !== 'keyboardEvents' && kind !== 'mouseEvents')) return;
     const row = this.row(t);
     row.end = Math.max(row.end, t);
     row[kind]++;
@@ -163,8 +165,8 @@ class Tracker {
 
   save(target, t) {
     this.tick(t);
+    if (!target || target.kind === 'project') return;
     const row = this.row(t, this.target && target.uri === this.target.uri ? this.target : target);
-    if (!row) return;
     row.end = Math.max(row.end, t);
     row.saves++;
     this.revision++;
@@ -190,6 +192,12 @@ function summarize(rows, meta = {}) {
       groups.set(name, group);
     }
     group.projects.add(row.project);
+    if (row.kind === 'project') {
+      // Time-only rows must not count as files or change legacy metric coverage.
+      group.projectDwell = (group.projectDwell || 0) + row.dwell;
+      group.dwell += row.dwell;
+      continue;
+    }
     addCounters(group, row);
     let file = group.files.get(row.uri);
     if (!file) {

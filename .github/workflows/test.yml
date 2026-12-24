@@ -24,4 +24,4 @@ jobs:
           curl --fail --location --retry 2 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
           echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
-          VSCODE_PATH=/usr/share/code/code DASHBOARD_TEST_UNLOCKED=1 xvfb-run -a npm run test:host
+          VSCODE_PATH=/usr/share/code/code xvfb-run -a npm run test:host

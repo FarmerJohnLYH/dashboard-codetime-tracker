@@ -1,0 +1,58 @@
+name: Agent compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/foreground-project-time-*']
+    paths: ['src/**', 'test/**', 'scripts/**', '.github/workflows/agent-compatibility.yml']
+permissions:
+  contents: read
+jobs:
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        agent: [kiro.kiro-for-vscode, openai.chatgpt, anthropic.claude-code, saoudrizwan.claude-dev, builtin, kiro.kiro-agent]
+        include:
+          - {os: windows-latest, agent: kiro.kiro-for-vscode}
+          - {os: macos-15, agent: kiro.kiro-for-vscode}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      DASHBOARD_AGENT: ${{ matrix.agent }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run in VS Code on Linux
+        if: runner.os == 'Linux' && matrix.agent != 'kiro.kiro-agent'
+        run: |
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
+          VSCODE_PATH=/usr/share/code/code xvfb-run -a node scripts/test-agents.cjs
+      - name: Run in Kiro IDE on Linux
+        if: matrix.agent == 'kiro.kiro-agent'
+        run: |
+          curl -fsSL --retry 2 https://prod.download.desktop.kiro.dev/releases/stable/linux-x64/signed/1.7.76/tar/kiro-ide-1.7.76-stable-linux-x64.tar.gz -o "$RUNNER_TEMP/kiro.tar.gz"
+          echo "3b895259ab13bef27fb474a5148c98db0ac5decd1ed130b4d1aa68633465b676  $RUNNER_TEMP/kiro.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/kiro.tar.gz" -C "$RUNNER_TEMP"
+          VSCODE_PATH="$RUNNER_TEMP/Kiro/kiro" xvfb-run -a node scripts/test-agents.cjs
+      - name: Run in VS Code on Windows
+        if: runner.os == 'Windows'
+        run: |
+          curl.exe -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/win32-x64-archive/stable -o "$env:RUNNER_TEMP\code.zip"
+          if ((Get-FileHash "$env:RUNNER_TEMP\code.zip").Hash -ne '4e6ab3d7468ea9c0aeb743c81a38af44031605be9e410f62d6f830ed5e46d75a') { throw "Wrong archive" }
+          7z x "$env:RUNNER_TEMP\code.zip" "-o$env:RUNNER_TEMP\editor" -bso0
+          $env:VSCODE_PATH = "$env:RUNNER_TEMP\editor\Code.exe"
+          node scripts/test-agents.cjs
+      - name: Run in VS Code on macOS
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/darwin-arm64/stable -o "$RUNNER_TEMP/code.zip"
+          echo "c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643  $RUNNER_TEMP/code.zip" | shasum -a 256 -c -
+          ditto -xk "$RUNNER_TEMP/code.zip" "$RUNNER_TEMP"
+          VSCODE_PATH="$RUNNER_TEMP/Visual Studio Code.app/Contents/MacOS/Electron" node scripts/test-agents.cjs

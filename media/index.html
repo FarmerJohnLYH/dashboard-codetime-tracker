@@ -201,7 +201,7 @@ const calendarDate = d => [String(d.getFullYear()).padStart(4,'0'),pad(d.getMont
 const clock = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const columns = [
   ['name','项目','同名项目合并显示，点击项目可展开文件'],
-  ['dwell','实际用时','前台阅读和编辑时间，时:分:秒'],
+  ['dwell','实际用时','IDE 前台项目用时，含阅读、编辑、对话和终端，时:分:秒'],
   ['added','字符增删','按新增字符数排序，含粘贴和格式化'],
   ['keyboardEvents','键盘活动','键盘来源的选择变化事件，非物理按键总数'],
 ];
@@ -254,6 +254,10 @@ function details(g,i) {
   const limit = limits.get(g.project) || pageSize;
   const rest = g.files.length-limit;
   return `<tbody class="project-detail" aria-label="${esc(g.name)} 文件明细">
+    ${g.projectDwell>0?`<tr class="project-time">
+      <td class="file-cell" title="未关联到具体文件的前台用时，含对话和终端等">非文件用时</td>
+      <td class="dwell">${duration(g.projectDwell)}</td><td>—</td><td>—</td>
+    </tr>`:''}
     ${g.files.slice(0,limit).map(fileRow).join('')}
     ${rest>0?`<tr><td colspan="4"><button class="more" data-more="${i}">再显示 ${Math.min(rest,pageSize)} 个文件（剩余 ${rest} 个）</button></td></tr>`:''}
   </tbody>`;
@@ -291,10 +295,11 @@ function table() {
 }
 
 function card(item) {
+  const count = item.fileCount ?? item.files.length;
   return `<article class="event-card">
     <span class="event-heading"><strong title="${esc(item.name)}">${esc(item.name)}</strong></span>
     <span class="event-duration" title="跨时段记录按重叠时长分摊">${minutes(item.dwell)}</span>
-    <span class="event-metrics">${esc(item.fileCount ?? item.files.length)} 个文件 · 活跃 ${minutes(item.active)}</span>
+    <span class="event-metrics">${count?`${esc(count)} 个文件 · 活跃 ${minutes(item.active)}`:'非文件用时'}</span>
   </article>`;
 }
 function timeline() {

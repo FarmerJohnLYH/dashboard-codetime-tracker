@@ -7,6 +7,7 @@ const { eventCounters } = require('./core');
 const retryDelays = [25, 50, 100, 200, 400, 800];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const counters = ['dwell','active','added','deleted','linesAdded','linesDeleted','undo','redo'];
+const projectZeroCounters = [...counters, ...eventCounters].filter(k => k !== 'dwell');
 const recordWarning = '部分记录无法读取，原文件已保留。';
 const badMetadata = '项目配置损坏，已保留原文件';
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -21,6 +22,8 @@ function validRow(r, date) {
  return r && typeof r.id === 'string' && r.day === date &&
   ['uri','path','project','projectName'].every(k => typeof r[k] === 'string') &&
   Number.isFinite(r.start) && Number.isFinite(r.end) && r.end >= r.start &&
+  (r.kind !== 'project' || (r.uri === '' && r.path === '' && r.project.length > 0 &&
+    r.metricsVersion === 2 && projectZeroCounters.every(k => r[k] === 0))) &&
   counters.every(k => Number.isFinite(r[k]) && r[k] >= 0) && r.active <= r.dwell &&
   (r.metricsVersion === undefined || r.metricsVersion === 2) &&
   eventCounters.every(k => (r.metricsVersion === undefined && r[k] === undefined) ||
@@ -169,16 +172,18 @@ class Storage {
   const paths = (await this.list(dir)).filter(n=>n.endsWith('.json') && n!==skip).sort().map(n=>path.join(dir,n));
   const key = snapshot || excludeSession ? date+'/'+skip : null;
   return this.collect(key, paths, data => {
-   if (!Array.isArray(data) || data.some(r=>!validRow(r,date))) throw Error('Invalid records');
-   return data;
+   if (!Array.isArray(data)) throw Error('Invalid records');
+   // A damaged entry must not hide other file or project records in the batch.
+   const invalid = data.some(r => !validRow(r,date));
+   return {rows:invalid ? data.filter(r => validRow(r,date)) : data, invalid};
   }, parts => {
    const rows=[], warnings=[];
    const latest = key && new Map();
    for (const part of parts) {
-    if (part.warning && !warnings.length) warnings.push(recordWarning);
+    if ((part.warning || part.value?.invalid) && !warnings.length) warnings.push(recordWarning);
     if (!part.value) continue;
     // Avoid spreading large arrays into a function call (V8 argument limit).
-    for (const row of part.value) {
+    for (const row of part.value.rows) {
      if (latest) latest.set(row.id, row);
      else rows.push(row);
     }

@@ -11,6 +11,7 @@ const {compactTimeline} = require('./timeline');
 
 const checkpointRows = 512;
 let tracker, store, panel, status, timer, ctx, exporting, opening;
+let lastFolder;
 let savedRevision, writing, requested, saveError, lastError;
 let viewDay, followToday, lastRender, renderVersion = 0;
 let statusDay, statusTotal, statusWarnings, statusVersion = 0;
@@ -19,7 +20,7 @@ function drawStatus() {
   if (!status) return;
   const minutes = Math.floor(statusTotal/60000);
   const text = `$(code) ${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
-  const tooltip = ['今天实际停留时间（所有项目，小时:分钟）','点击打开代码时间统计',
+  const tooltip = ['今天所有项目的前台用时（小时:分钟，含 IDE 内的对话和终端）','点击打开代码时间统计',
     ...statusWarnings,saveError,lastError].filter(Boolean).join('\n');
   if (status.text !== text) status.text = text;
   if (status.tooltip !== tooltip) status.tooltip = tooltip;
@@ -34,18 +35,39 @@ function report(error) {
 }
 
 function target(doc) {
-  if (!doc || !['file','vscode-remote'].includes(doc.uri.scheme)) return null;
+  if (!doc?.uri || !['file','vscode-remote'].includes(doc.uri.scheme)) return null;
   const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
   const uri = doc.uri.toString();
   return {uri, path:doc.uri.fsPath, project:folder ? folder.uri.toString() : uri,
     projectName:folder ? folder.name : path.basename(doc.uri.fsPath)};
 }
-function currentTarget() {
-  // A webview can leave activeTextEditor pointing at a visible split editor.
-  if (panel?.active) return null;
+// A chat, terminal or custom editor may own the active tab while a stale
+// text editor is still visible in a split. Never inspect a webview's contents.
+function selectedFile() {
   const tab = vscode.window.tabGroups?.activeTabGroup?.activeTab;
-  if (tab && vscode.TabInputText && !(tab.input instanceof vscode.TabInputText)) return null;
-  return target(vscode.window.activeTextEditor?.document);
+  if (!tab || !vscode.TabInputText) return target(vscode.window.activeTextEditor?.document);
+  const input = tab.input;
+  if (input instanceof vscode.TabInputText ||
+      (vscode.TabInputNotebook && input instanceof vscode.TabInputNotebook)) return target(input);
+  if ((vscode.TabInputTextDiff && input instanceof vscode.TabInputTextDiff) ||
+      (vscode.TabInputNotebookDiff && input instanceof vscode.TabInputNotebookDiff)) {
+    return target({uri:input.modified}) || target({uri:input.original});
+  }
+  return null;
+}
+function currentTarget() {
+  if (panel?.active) return null;
+  const file = selectedFile();
+  const folders = vscode.workspace.workspaceFolders;
+  if (file) {
+    // Only remember a real workspace root from this window. Loose files
+    // still have their own file time, but do not own an unrelated chat.
+    if (file.project !== file.uri) lastFolder = file.project;
+    return file;
+  }
+  const folder = folders?.length===1 ? folders[0] : folders?.find(f=>f.uri.toString()===lastFolder);
+  if (!folder || !['file','vscode-remote'].includes(folder.uri.scheme)) return null;
+  return {kind:'project',uri:'',path:'',project:folder.uri.toString(),projectName:folder.name};
 }
 function change() {
   tracker.set(currentTarget(),vscode.window.state.focused,Date.now());
@@ -174,7 +196,10 @@ async function render(shared) {
 async function tick() {
   const owner = status, version = renderVersion;
   if (!owner) return;
-  tracker.tick(Date.now());
+  // Some hosts coalesce tab/focus callbacks. Reconcile on every checkpoint.
+  // If blur went unreported, its exact time is unknown. Discard that interval.
+  if (tracker.focus && !vscode.window.state.focused) tracker.last = null;
+  change();
   await flush();
   if (status!==owner) return;
   const read = snapshot(day(Date.now()));
@@ -268,6 +293,7 @@ function idleInterval() {
 }
 function activate(context) {
   ctx=context;
+  lastFolder=undefined;
   exporting=writing=panel=opening=lastRender=null;
   savedRevision=0;
   requested=false;
@@ -305,7 +331,11 @@ function activate(context) {
       if (t) tracker.edit(t,e.contentChanges,e.reason,Date.now());
     }));
   if (vscode.window.tabGroups?.onDidChangeTabs) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(change));
-  if (vscode.workspace.onDidChangeWorkspaceFolders) context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(change));
+  if (vscode.window.tabGroups?.onDidChangeTabGroups) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabGroups(change));
+  if (vscode.workspace.onDidChangeWorkspaceFolders) context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(()=>{
+    if (!vscode.workspace.workspaceFolders?.some(f=>f.uri.toString()===lastFolder)) lastFolder=undefined;
+    change();
+  }));
   change();
   timer=setInterval(tick,10000);
   context.subscriptions.push({dispose:()=>clearInterval(timer)});
