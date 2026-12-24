@@ -1,0 +1,87 @@
+name: Publish Work Hours Tracker
+on:
+  push:
+    branches: [release/work-hours-tracker-1.4.2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      VERSION: '1.4.2'
+      PACKAGE: Work-Hours-Tracker-1.4.2.vsix
+      RELEASE_SHA: 7462f701da2857d7313a3fa5cc08388ab18dc650
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(node -p 'require("./package.json").version')" = "$VERSION"
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Build, check localization and install in a clean VS Code profile
+        run: |
+          ./node_modules/.bin/vsce package --no-dependencies --githubBranch v1.4.2 --out "$RUNNER_TEMP/$PACKAGE"
+          unzip -p "$RUNNER_TEMP/$PACKAGE" extension.vsixmanifest | grep -F 'Work Hours Tracker'
+          for name in package.nls.json package.nls.zh-cn.json package.nls.zh-tw.json src/extension.js; do
+            unzip -p "$RUNNER_TEMP/$PACKAGE" "extension/$name" | cmp - "$name"
+          done
+          unzip -p "$RUNNER_TEMP/$PACKAGE" extension/readme.md | grep -E 'https://.+docs/images/dashboard-(table|timeline).png'
+          curl -fsSL --retry 1 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/code.deb" "$RUNNER_TEMP/vscode"
+          cli="$RUNNER_TEMP/vscode/usr/share/code/bin/code"
+          flags=(--user-data-dir "$RUNNER_TEMP/profile" --extensions-dir "$RUNNER_TEMP/extensions")
+          "$cli" "${flags[@]}" --install-extension "$RUNNER_TEMP/$PACKAGE"
+          "$cli" "${flags[@]}" --list-extensions --show-versions | grep -iF "YuanhaoLiu.dashboard-simple-code-time-tracker@$VERSION"
+          sha256sum "$RUNNER_TEMP/$PACKAGE"
+      - name: Publish the verified package to GitHub Releases
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$RELEASE_SHA"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/v$VERSION" --jq .sha)" = "$RELEASE_SHA"
+            gh release download "v$VERSION" -p "$PACKAGE" -D "$RUNNER_TEMP/released"
+            for file in extension/{package.json,package.nls.json,package.nls.zh-cn.json,src/extension.js,readme.md}; do
+              cmp <(unzip -p "$RUNNER_TEMP/$PACKAGE" "$file") <(unzip -p "$RUNNER_TEMP/released/$PACKAGE" "$file")
+            done
+          else
+            cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          扩展更名为 **工时记录 · Work Hours Tracker**。保留原扩展 ID、快捷方式和历史记录，已有用户直接升级即可。
+
+          打开项目文件夹即可计时。点击右下角的累计用时，选择日期、展开项目或切换时间线。
+
+          [使用指南和图例](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/blob/v1.4.2/README.md) · [How to use](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/blob/v1.4.2/docs/README.en.md)
+
+          离线安装可在扩展视图中选择“从 VSIX 安装”，然后选择下方的文件。
+          NOTES
+            echo >> "$RUNNER_TEMP/notes.md"
+            printf 'SHA-256 `%s`\n' "$(sha256sum "$RUNNER_TEMP/$PACKAGE" | cut -d' ' -f1)" >> "$RUNNER_TEMP/notes.md"
+            gh release create "v$VERSION" "$RUNNER_TEMP/$PACKAGE" --target "$RELEASE_SHA" --title "工时记录 · Work Hours Tracker $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+            gh release download "v$VERSION" -p "$PACKAGE" -D "$RUNNER_TEMP/released"
+            cmp "$RUNNER_TEMP/$PACKAGE" "$RUNNER_TEMP/released/$PACKAGE"
+          fi
+          sha256sum "$RUNNER_TEMP/released/$PACKAGE"
+      - name: Publish to VS Code Marketplace when authorized
+        if: success()
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT || secrets.VSCODE_MARKETPLACE_TOKEN || secrets.VSCE_TOKEN || secrets.VS_MARKETPLACE_TOKEN || secrets.AZURE_DEVOPS_PAT }}
+        run: |
+          if [[ -z "$VSCE_PAT" ]]; then echo '::notice::VS Code Marketplace requires VSCE_PAT'; exit 0; fi
+          ./node_modules/.bin/vsce publish --packagePath "$RUNNER_TEMP/released/$PACKAGE" --skip-duplicate
+      - name: Publish to Open VSX when authorized
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT || secrets.OPENVSX_TOKEN || secrets.OPEN_VSX_TOKEN || secrets.OPENVSX_PAT }}
+        run: |
+          if [[ -z "$OVSX_PAT" ]]; then echo '::notice::Open VSX requires OVSX_PAT'; exit 0; fi
+          npx --yes ovsx publish "$RUNNER_TEMP/released/$PACKAGE" --skip-duplicate
