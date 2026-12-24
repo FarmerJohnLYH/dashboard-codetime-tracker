@@ -1,3 +1,58 @@
+# 1.4.1 前台项目计时与 Agent 兼容性
+
+2026-12-24 验证。时间以原始记录的毫秒值为准。测试只使用新建配置、测试工作区和虚构文件。没有向模型提交消息，没有使用 AI 服务账号。
+
+## 漏记复现
+
+| 同一组输入 | 1.4.0 | 1.4.1 | 应计 |
+| --- | ---: | ---: | ---: |
+| 仅聊天标签、终端标签和无编辑器，各 20 秒 | 0 秒 | 60 秒 | 60 秒 |
+| 前台独立 Agent 页面连续 10 分钟，无代码输入 | 0 分钟 | 10 分钟 | 10 分钟 |
+| 8 小时模拟工作日 | 3 小时 25 分 | 6 小时 40 分 | 6 小时 40 分 |
+
+以上是固定时钟驱动的宿主事件回放，不能据此推算个人历史差额。8 小时用例包含 175 分钟普通文件、30 分钟保留文件的侧栏、30 分钟差异视图、105 分钟独立 Agent 页、20 分钟终端标签、40 分钟无代码编辑器、70 分钟窗口失焦和 10 分钟 Dashboard。最后两项排除。新增 195 分钟里，30 分钟来自差异视图，165 分钟是非文件用时。用 `node --test --test-name-pattern=eight-hour test/lifecycle.test.js` 可复现本版结果。
+
+1.4.0 在活动标签不是文本或没有活动代码编辑器时返回空目标，随后跳过这段时间。某些侧栏仍保留文本标签，原本就计入文件。1.4.1 根据标签类型选取文件或工作区，监听窗口、标签、标签组和目录变化，每 10 秒复核。同一时刻只走一个计时器。后台文件变更不抢占项目。插件不需要访问第三方 Agent 的数据或依赖其私有接口。
+
+其他可能造成差异的因素如下。
+
+- 状态栏每 10 秒刷新，向下取整到分钟。表格显示到秒，JSON 保存毫秒。默认 5 分钟阈值影响编辑器活跃时间，不限制项目实际用时。
+- 工作区无法确定、Dashboard 仍是活动页、窗口失焦、主机休眠或单次采样间隔超过 30 秒时可能不计。若漏掉了窗口失焦事件且在下一次轮询发现失焦，放弃无法确认的那段。系统没有发出失焦事件且 IDE 始终在前台时，无法区分人已离开和静止阅读。
+- 单根工作区允许没有任何文件。多根工作区在首次明确项目之前不猜测。工作区外的单个文件仅记录自身。侧栏不改变活动文件时，总时间正确，但文件明细可能包含侧栏停留，不能把“非文件用时”直接当作 AI 总时长。
+- 强制退出可能损失最后一次落盘后的变化。写入失败会提示并重试，单条记录损坏不会再使同批有效记录一并消失。历史没有记录的部分无法准确还原。
+
+## 真实宿主与扩展
+
+使用 [Agent 测试流水线](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540501060)。VS Code 版本为 1.151.1。Kiro IDE Linux 使用官方 1.7.76，内置 `kiro.kiroAgent` 1.1.1565。读取独立配置的实际落盘记录，只取采样区间内的重叠毫秒。短时测量用于检查事件切换和时间归属，长时稳定性另用固定时钟覆盖。
+
+| 环境 | 观察到的界面与输入 | 计时结果 |
+| --- | --- | --- |
+| [Kiro IDE 1.7.61 · Windows](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51541209758/job/159290332698) | 内置 Agent 1.1.1534。真实输入框中英文草稿、无文件、会话移入编辑区并右侧分屏 | 侧栏草稿 2,383 ms，分屏 1,901 ms，全部计给项目，文件 0 ms |
+| [Kiro IDE 1.7.76 · Windows](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51541209758/job/159290332091) | 内置 Agent 1.1.1565。相同操作，未发送草稿 | 侧栏草稿 2,485 ms，分屏 1,900 ms，全部计给项目，文件 0 ms |
+| [Kiro IDE · Linux](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540501060/job/159287999705) | 关闭代码文件，在真实 Agent 输入框写入、核对并清空中英文草稿，未发送 | 2,501 ms 全部计给项目，文件 0 ms |
+| Kiro IDE · Linux 分屏 | 将会话移入编辑区，再移至右侧编辑组。活动页为 `kiro.views.agentChat` | 1,900 ms 全部计给项目，文件 0 ms |
+| Kiro IDE · Linux 窗口切换 | 外部 X11 应用实际获取焦点，再切回 | 后台 2,600 ms 计入 0 ms，返回后正常累计 |
+| [Kiro for VS Code 1.7.76 · Windows](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540501060/job/159288000081) | 激活插件并调用聊天侧栏，确认可见登录控件。未打开登录后的会话标签 | 保留文件 1,911 ms、无文件 1,906 ms，均与实测相同 |
+| [Kiro for VS Code 1.7.76 · Linux](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540501060/job/159288000128) | 观察到登录界面，实际切换到外部应用、返回 IDE | 保留文件 1,902 ms、无文件 1,899 ms，均完整计入。切出 2,600 ms 计入 0 ms |
+| [Kiro for VS Code 1.7.76 · macOS Intel](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51542441150/job/159294371669) | 侧栏可见登录控件，登录后独立会话未测 | 保留文件、关闭所有文件各 1,902 ms，均完整计入 |
+| [Remote SSH · Linux 连接 Linux](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540154590/job/159286865683) | Microsoft Remote - SSH 0.128.0 连接隔离容器，读取远端专有文件，确认远端安装 Kiro 1.7.76，调用 `kiroAgent.chatView.focus`。本地 UI 扩展读取真实远端项目 URI | 无代码编辑器时 2,500 ms 计入该远端项目，另有 9,297 ms 独立 Webview 前台记录。未验证远端登录或发消息 |
+| Codex 26.51218.51550 · Linux | 登录前侧栏、关闭全部文件、独立自定义编辑器 | 三段均与实测相同 |
+| Claude Code 2.1.358 · Linux | 侧栏、有无文件、独立 Webview | 三段均与实测相同 |
+| Cline 4.1.30 · Linux | 侧栏，有文件和无文件两种状态 | 两段均与实测相同 |
+| VS Code 内置聊天 · Linux | 原生聊天面板和 Chat 编辑器，未验证 Copilot 账号 | 三段均与实测相同 |
+
+没有验证登录后的网络对话、模型推理或外部终端。Remote SSH 使用真实 SSH 协议和同机容器，未覆盖跨机器网络波动或 Windows 客户端连接 Linux。仅测试脚本在临时桌面上检查界面并操作合成草稿。发布包不含这些脚本。
+
+## 其他回归
+
+- [跨平台回归](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540500817) 在 [Windows](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540500817/job/159288003983)、[Linux](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540500817/job/159288004299) 和 [macOS Intel](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51542441150/job/159294371669) 各通过 141 项、0 跳过，同时通过 Chromium 测试。由于 ARM 宿主容量不足，macOS 最终验证使用独立 Intel 任务。Agent 测试中因账号而无法打开的界面单列，不包含在 141 项中。
+- Linux 本地 Node 24.24.0 下分别按上海和纽约时区执行，各 141 项通过、0 跳过。覆盖率报告的行覆盖率 99.81%，分支覆盖率 94.15%。另外本地对 25 组共 100,000 个伪随机区间核对，含工作区切换、后台、跨日、过长间隔和分批保存，文件与项目合计、时间线和预期毫秒值一致。
+- [VS Code Linux 宿主](https://github.com/FarmerJohnLYH/dashboard-codetime-tracker/actions/runs/51540500817/job/159288004299)另外验证程序化编辑、删除与保存。每段均等待定时写入，分别观察到编辑器 9,595 ms、离线 Webview 9,661 ms、集成终端 9,694 ms、Dashboard 连续打开 11 秒计入 0 ms、返回文件 8,435 ms。实际使用的窗口与数据目录均独立。
+- Chromium 覆盖四种主题和 320 至 1,440 像素的八档宽度，包含展开非文件用时行与四列对齐。验证本地 VSIX 从 1.4.0 升级至 1.4.1。发布包只带运行时代码、元数据、图标和说明。
+- 测试代码在 `test/lifecycle.test.js`、`test/project-time.test.js`、`test/integration.cjs`、`test/agents.cjs`、`test/remote.cjs`。可在 Actions 中手动运行 Agent compatibility、Kiro IDE on Windows 和 Remote SSH smoke，使用独立测试环境。
+
+---
+
 # 1.4.0 紧凑表格与性能验证
 
 2026-12-24 在 Linux x64、Node 24.24.0 和 Chromium 158 环境验证。
