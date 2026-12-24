@@ -1,0 +1,35 @@
+name: Intel Mac compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/foreground-project-time-1.4.1']
+    paths: ['.github/workflows/kiro-macos.yml']
+permissions:
+  contents: read
+jobs:
+  intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run test:coverage
+      - name: Kiro for VS Code on macOS x64
+        env:
+          DASHBOARD_AGENT: kiro.kiro-for-vscode
+          DASHBOARD_UI_PROBE: '1'
+        run: |
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/darwin/stable -o "$RUNNER_TEMP/code.zip"
+          echo "fefeda8bc56185c816290a444ec71713c9e3f4d1c32c609ba05a5dd73f57d1af  $RUNNER_TEMP/code.zip" | shasum -a 256 -c -
+          ditto -xk "$RUNNER_TEMP/code.zip" "$RUNNER_TEMP/editor"
+          apps=("$RUNNER_TEMP"/editor/*.app)
+          app="${apps[0]}"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          VSCODE_PATH="$app/Contents/MacOS/$executable" node scripts/test-agents.cjs
+      - run: npx playwright install chromium
+      - run: npm run test:browser
