@@ -21,7 +21,7 @@ ssh-keygen -q -t ed25519 -N '' -f "$tmp/id"
 docker build -t "$image" - <<'DOCKER'
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      openssh-server ca-certificates curl wget tar gzip libstdc++6 procps && \
+      openssh-server git ca-certificates curl wget tar gzip libstdc++6 procps && \
     rm -f /etc/ssh/ssh_host_* && mkdir -p /run/sshd && useradd -m -s /bin/bash smoke && \
     install -d -m 700 -o smoke -g smoke /home/smoke/.ssh /home/smoke/project && \
     echo dashboard-remote-fixture > /home/smoke/project/proof.txt
@@ -60,6 +60,7 @@ cat > "$tmp/profile/User/settings.json" <<SETTINGS
 {
   "telemetry.telemetryLevel":"off", "extensions.autoCheckUpdates":false,
   "extensions.autoUpdate":false, "workbench.startupEditor":"none", "window.restoreWindows":"none",
+  "remote.SSH.defaultExtensions":["kiro.kiro-for-vscode"],
   "remote.SSH.configFile":"$tmp/config", "remote.SSH.remotePlatform":{"dashloop":"linux"},
   "remote.SSH.localServerDownload":"always", "remote.SSH.useExecServer":false
 }
@@ -68,7 +69,7 @@ unset VSCODE_PORTABLE VSCODE_IPC_HOOK_CLI VSCODE_IPC_HOOK ELECTRON_RUN_AS_NODE
 flags=(--user-data-dir "$tmp/profile" --extensions-dir "$tmp/extensions")
 code_bin=/usr/share/code/code
 ELECTRON_RUN_AS_NODE=1 "$code_bin" /usr/share/code/resources/app/out/cli.js "${flags[@]}" \
-  --install-extension ms-vscode-remote.remote-ssh --force
+  --install-extension ms-vscode-remote.remote-ssh@0.128.0 --force
 export DASHBOARD_REMOTE_TMP="$tmp"
 status=0
 timeout 300s "$code_bin" "${flags[@]}" --extensionDevelopmentPath="$root" --extensionDevelopmentKind=ui \
@@ -78,3 +79,10 @@ if [[ ! -f "$tmp/report.json" ]]; then echo "Missing UI extension host result (e
 cat "$tmp/report.json"
 [[ $status == 0 ]]
 node -e 'if (!require(process.argv[1]).passed) process.exit(1)' "$tmp/report.json"
+
+# Prove the workspace extension was actually installed on the remote side.
+docker exec -u smoke "$container" sh -ec '
+  cd ~/.vscode-server/extensions
+  test -f kiro.kiro-for-vscode-*/package.json
+  printf "Remote extension directory: %s\n" kiro.kiro-for-vscode-*
+'

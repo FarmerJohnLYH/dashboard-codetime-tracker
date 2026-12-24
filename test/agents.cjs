@@ -25,7 +25,7 @@ const agents = {
     editor: ['workbench.action.chat.openInEditor', 'workbench.action.chat.newChatEditor']
   }
 };
-agents['kiro.kiro-agent'] = agents['kiro.kiro-for-vscode'];
+agents['kiro.kiroAgent'] = agents['kiro.kiro-for-vscode'];
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const execute = id => vscode.commands.executeCommand(id);
 
@@ -145,7 +145,9 @@ exports.run = async () => {
           entry.observed = observe();
           try { entry.ui = await ui.inspect(profile); }
           catch (error) { entry.uiError = error.message.slice(0,160); }
-          if (id === 'kiroAgent.signInView.focus') result.skipped.push('Kiro sign-in view only. Authenticated chat was not tested.');
+          if (entry.ui?.frames.some(frame=>frame.login) && !result.skipped.includes('Sign-in UI detected. No authenticated chat tested.')) {
+            result.skipped.push('Sign-in UI detected. No authenticated chat tested.');
+          }
           return id;
         } catch (error) {
           entry.error = error.message;
@@ -213,7 +215,8 @@ exports.run = async () => {
     await measure('sidebar-with-file', true, 'sidebar');
     await measure('sidebar-no-editor', false, 'sidebar');
     if (agent.startsWith('kiro.')) {
-      await measure('sign-in-surface',false,'login');
+      if (agent==='kiro.kiro-for-vscode') await measure('sign-in-surface',false,'login');
+      assert(result.checks.includes('sidebar-no-editor'),'No Kiro sidebar command completed');
       if (process.platform==='linux' && process.env.DASHBOARD_UI_PROBE==='1') {
         await closeAll();
         await openSurface('sidebar',plan.sidebar);

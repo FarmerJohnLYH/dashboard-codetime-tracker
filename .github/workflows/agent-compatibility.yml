@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        agent: [kiro.kiro-for-vscode, openai.chatgpt, anthropic.claude-code, saoudrizwan.claude-dev, builtin, kiro.kiro-agent]
+        agent: [kiro.kiro-for-vscode, openai.chatgpt, anthropic.claude-code, saoudrizwan.claude-dev, builtin, kiro.kiroAgent]
         include:
           - {os: windows-latest, agent: kiro.kiro-for-vscode}
           - {os: macos-15, agent: kiro.kiro-for-vscode}
@@ -33,14 +33,14 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xdotool x11-utils
       - name: Run in VS Code on Linux
-        if: runner.os == 'Linux' && matrix.agent != 'kiro.kiro-agent'
+        if: runner.os == 'Linux' && matrix.agent != 'kiro.kiroAgent'
         run: |
           curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
           echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
           VSCODE_PATH=/usr/share/code/code xvfb-run -a node scripts/test-agents.cjs
       - name: Run in Kiro IDE on Linux
-        if: matrix.agent == 'kiro.kiro-agent'
+        if: matrix.agent == 'kiro.kiroAgent'
         run: |
           curl -fsSL --retry 2 https://prod.download.desktop.kiro.dev/releases/stable/linux-x64/signed/1.7.76/tar/kiro-ide-1.7.76-stable-linux-x64.tar.gz -o "$RUNNER_TEMP/kiro.tar.gz"
           echo "3b895259ab13bef27fb474a5148c98db0ac5decd1ed130b4d1aa68633465b676  $RUNNER_TEMP/kiro.tar.gz" | sha256sum -c -

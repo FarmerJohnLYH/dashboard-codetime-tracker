@@ -11,7 +11,7 @@ const versions = {
   'openai.chatgpt': '26.51218.51550',
   'anthropic.claude-code': '2.1.358',
   'saoudrizwan.claude-dev': '4.1.30',
-  'kiro.kiro-agent': null,
+  'kiro.kiroAgent': null,
   builtin: null
 };
 const agent = process.env.DASHBOARD_AGENT;

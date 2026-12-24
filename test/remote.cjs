@@ -76,6 +76,33 @@ exports.run = async () => {
       assert(elapsed<=Date.now()-start,'Foreground time was counted twice');
       return elapsed>=1000;
     },'persisted local UI storage for remote project');
+    panel.dispose();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    const command='kiroAgent.chatView.focus';
+    await until(async()=>(await vscode.commands.getCommands(false)).includes(command),
+      'remote Kiro view command',120000);
+    await vscode.commands.executeCommand(command);
+    await pause(1000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await until(()=>vscode.window.state.focused && !vscode.window.activeTextEditor,'remote sidebar focus');
+    const sidebarStart=Date.now();
+    await pause(2500);
+    const sidebarEnd=Date.now();
+    assert(!lost && !vscode.window.activeTextEditor,'Remote chat must stay in the foreground with no editor');
+    await vscode.commands.executeCommand('dashboard.open');
+    await until(async()=>{
+      let billed=0;
+      for(const date of await store.dates()){
+        const {rows}=await store.read(date);
+        for(const row of rows){
+          if(row.project!==root.toString() || row.kind!=='project') continue;
+          billed+=Math.max(0,Math.min(row.end,sidebarEnd)-Math.max(row.start,sidebarStart));
+        }
+      }
+      report.kiro={command,elapsedMs:sidebarEnd-sidebarStart,billedMs:billed};
+      assert(billed<=sidebarEnd-sidebarStart);
+      return billed===sidebarEnd-sidebarStart;
+    },'project time after the remote Kiro sidebar command');
     report.passed=true;
   } catch (error) {
     report.error=error.stack;
