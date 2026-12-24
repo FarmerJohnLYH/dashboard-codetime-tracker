@@ -34,7 +34,9 @@ exports.run = async () => {
   const focus = vscode.window.onDidChangeWindowState(s => { if (!s.focused) focusLost = true; });
   await pause(1800);
   await vscode.commands.executeCommand('dashboard.open');
-  const store = new Storage(path.join(profile, 'User/globalStorage', ext.id));
+  // VS Code lowercases the extension ID for globalStorage even when the
+  // publisher in the manifest has mixed case. Linux paths are case sensitive.
+  const store = new Storage(path.join(profile, 'User/globalStorage', ext.id.toLowerCase()));
   let rows = [];
   for (let i = 0; i < 100; i++) {
    rows = (await store.read(day(Date.now()))).rows.filter(r => r.uri === uri.toString());
