@@ -1,0 +1,43 @@
+name: Kiro IDE on Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/foreground-project-time-1.4.1']
+    paths: ['.github/workflows/kiro-windows.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {version: '1.7.61', sha256: 'f9782466da65369d3586de4ecd939974420f4445167928267810068773ebfde8'}
+          - {version: '1.7.76', sha256: 'bd6ed40692f23b6986ec505e4af48ea6c1b135ba11024fb4164c81ae3e65aa23'}
+    env:
+      DASHBOARD_AGENT: kiro.kiroAgent
+      DASHBOARD_UI_PROBE: '1'
+      KIRO_VERSION: ${{ matrix.version }}
+      KIRO_SHA256: ${{ matrix.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify official setup and use a disposable runner profile
+        run: |
+          $version = $env:KIRO_VERSION
+          $setup = "$env:RUNNER_TEMP\KiroSetup.exe"
+          $app = "$env:RUNNER_TEMP\KiroTest"
+          curl.exe -fsSL --retry 2 "https://prod.download.desktop.kiro.dev/releases/stable/win32-x64/signed/$version/kiro-ide-$version-stable-win32-x64.exe" -o $setup
+          if ((Get-FileHash $setup).Hash -ne $env:KIRO_SHA256) { throw 'Unexpected installer' }
+          $result = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS=!runcode,!addtopath,!desktopicon /DIR=`"$app`"" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw 'Kiro setup failed' }
+          $env:VSCODE_PATH = "$app\Kiro.exe"
+          if (!(Test-Path $env:VSCODE_PATH)) { throw 'Kiro desktop executable missing' }
+          node scripts/test-agents.cjs
