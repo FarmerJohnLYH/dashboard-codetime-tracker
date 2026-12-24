@@ -61,5 +61,8 @@ jobs:
         run: |
           curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/darwin-arm64/stable -o "$RUNNER_TEMP/code.zip"
           echo "c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643  $RUNNER_TEMP/code.zip" | shasum -a 256 -c -
-          ditto -xk "$RUNNER_TEMP/code.zip" "$RUNNER_TEMP"
-          VSCODE_PATH="$RUNNER_TEMP/Visual Studio Code.app/Contents/MacOS/Electron" node scripts/test-agents.cjs
+          ditto -xk "$RUNNER_TEMP/code.zip" "$RUNNER_TEMP/editor"
+          apps=("$RUNNER_TEMP"/editor/*.app)
+          app="${apps[0]}"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          VSCODE_PATH="$app/Contents/MacOS/$executable" node scripts/test-agents.cjs

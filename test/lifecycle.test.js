@@ -510,3 +510,36 @@ test('project dwell: two IDE windows sharing storage count only the foreground w
  assert.equal(a.h.status.text,'$(code) 00:01');
  assert.equal(b.h.status.text,'$(code) 00:01');
 });
+
+test('project dwell: eight-hour workday reconciles across files, agents, terminal, breaks and report',async t=>{
+ const {h,v,tab,advance,focus,read}=await projectWindow(t,[remoteRoot],remoteRoot+'/work.c');
+ const editor=v.window.activeTextEditor;
+ const minutes=n=>advance(n*6);
+ await minutes(75);                     // source file
+ await minutes(30);                     // sidebar, same active file
+ v.window.activeTextEditor=undefined;
+ tab(new v.TabInputWebview());
+ await minutes(45);
+ tab(new v.TabInputTerminal());
+ await minutes(20);
+ focus(false);
+ await minutes(70);                     // other application and lunch
+ focus(true);
+ tab(undefined);
+ await minutes(40);                     // conversation, all files closed
+ tab(new v.TabInputTextDiff(resource('git:/before'),editor.document.uri));
+ await minutes(30);
+ v.window.activeTextEditor=editor;
+ tab(new v.TabInputText(editor.document.uri));
+ await minutes(100);
+ tab(new v.TabInputWebview());
+ await minutes(60);
+ await h.open();
+ await minutes(10);                     // report excluded
+ const rows=await read();
+ const sum=rows=>rows.reduce((n,row)=>n+row.dwell,0);
+ assert.equal(sum(rows),400*60000);
+ assert.equal(sum(rows.filter(r=>r.kind==='project')),165*60000);
+ assert.equal(h.status.text,'$(code) 06:40');
+ assert(rows.every(r=>r.keyboardEvents===0 && r.project===remoteRoot));
+});

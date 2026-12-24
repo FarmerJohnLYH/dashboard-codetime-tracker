@@ -1,12 +1,12 @@
 'use strict';
 // For the CI runner's fresh, signed-out IDE only. Only inspect visibility and
-// element types. Do not collect page text, messages, account data or URLs.
+// element types or exercise a known synthetic unsent draft. Do not collect page text, messages, account data or URLs.
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {execFileSync,spawn} = require('node:child_process');
 const assert = require('node:assert/strict');
 
-exports.inspect = async profile => {
+exports.inspect = async (profile,draft=false) => {
   if (process.env.DASHBOARD_UI_PROBE !== '1') return;
   const port = Number((await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);
   assert(Number.isInteger(port) && port>0);
@@ -35,6 +35,16 @@ exports.inspect = async profile => {
           return {login,input};
         });
         if (flags.input || flags.login) info.frames.push(flags);
+        if (draft && flags.input && !info.draftVerified) {
+          const field = frame.locator('[contenteditable=true]:visible,textarea:visible').first();
+          const sample = '演示计时 Dashboard 141';
+          // Only the fresh offline Kiro IDE profile. Never submit a prompt.
+          await field.focus({timeout:1800});
+          await page.keyboard.insertText(sample);
+          await page.waitForTimeout(350);
+          info.draftVerified = await field.evaluate((el,value)=>(el.value ?? el.textContent).includes(value),sample);
+          if (info.draftVerified) await field.fill('',{timeout:1800});
+        }
       } catch { /* a transitioning webview can already have closed */ }
     }
     return info;

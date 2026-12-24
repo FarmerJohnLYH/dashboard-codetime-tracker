@@ -174,13 +174,25 @@ exports.run = async () => {
         result.skipped.push(name + ': command did not leave an agent editor open');
         return;
       }
+      if (kind==='editor' && agent==='kiro.kiroAgent') {
+        await execute('workbench.action.moveEditorToRightGroup');
+        await waitFor(()=>vscode.window.tabGroups.all.length>1 &&
+          observe().viewType==='kiro.views.agentChat','Kiro chat beside the code editor');
+        result.splitEditor = observe();
+      }
       const started = Date.now();
       const interval = {name, command, before, started, focusLost:false};
       result.intervals.push(interval);
       const listener = vscode.window.onDidChangeWindowState(state => {
         if (!state.focused) interval.focusLost = true;
       });
-      try { await pause(1900); } finally { listener.dispose(); }
+      try {
+        if (agent==='kiro.kiroAgent' && name==='sidebar-no-editor' && process.env.DASHBOARD_UI_PROBE==='1') {
+          interval.ui=await ui.inspect(profile,true);
+          if (!interval.ui?.draftVerified) result.skipped.push('No editable Kiro draft field detected');
+        }
+        await pause(1900);
+      } finally { listener.dispose(); }
       interval.after = observe();
       const ended = Date.now();
       interval.elapsedMs = ended - started;
