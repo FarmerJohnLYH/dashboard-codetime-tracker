@@ -9,10 +9,12 @@ const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {Storage} = require('../src/storage');
 const {day} = require('../src/core');
+const ui = require('./agent-ui.cjs');
 
 const agents = {
   'kiro.kiro-for-vscode': {
     sidebar: ['kiroAgent.chatView.focus', 'kiroAgent.signInView.focus', 'kiroAgent.focusChatInput'],
+    login: ['kiroAgent.signInView.focus'],
     editor: ['kiroAgent.sessions.moveToEditor']
   },
   'openai.chatgpt': {sidebar: ['chatgpt.openSidebar'], editor: ['chatgpt.newCodexPanel']},
@@ -141,6 +143,8 @@ exports.run = async () => {
           }
           await pause(600);
           entry.observed = observe();
+          try { entry.ui = await ui.inspect(profile); }
+          catch (error) { entry.uiError = error.message.slice(0,160); }
           if (id === 'kiroAgent.signInView.focus') result.skipped.push('Kiro sign-in view only. Authenticated chat was not tested.');
           return id;
         } catch (error) {
@@ -208,6 +212,24 @@ exports.run = async () => {
     await measure('no-editor-control', false);
     await measure('sidebar-with-file', true, 'sidebar');
     await measure('sidebar-no-editor', false, 'sidebar');
+    if (agent.startsWith('kiro.')) {
+      await measure('sign-in-surface',false,'login');
+      if (process.platform==='linux' && process.env.DASHBOARD_UI_PROBE==='1') {
+        await closeAll();
+        await openSurface('sidebar',plan.sidebar);
+        const gap = await ui.switchAway(waitFor,()=>vscode.window.state.focused,pause);
+        await pause(1700);
+        const end = Date.now();
+        const rows = await checkpoint(gap.start,end);
+        const overlap = (start,until)=>rows.reduce((sum,row)=>sum+(row.dwell ?
+          Math.max(0,Math.min(until,row.end)-Math.max(start,row.start)) : 0),0);
+        const billed = overlap(gap.start,gap.end);
+        result.background = {elapsed:gap.end-gap.start, billed, resumed:overlap(gap.end,end)};
+        assert.equal(billed,0,'Another foreground application must pause the clock');
+        assert(result.background.resumed>=1400,'Foreground timing did not resume');
+        result.checks.push('external-application-blur-and-resume');
+      }
+    }
     if (plan.editor) await measure('editor-tab', true, 'editor');
     result.passed = true;
     result.complete = result.skipped.length === 0;

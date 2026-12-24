@@ -32,13 +32,21 @@ const env = {...process.env, DASHBOARD_TEST_USER_DATA_DIR:profile, DASHBOARD_TES
 for (const key of ['VSCODE_PORTABLE','VSCODE_IPC_HOOK_CLI','VSCODE_IPC_HOOK','ELECTRON_RUN_AS_NODE']) delete env[key];
 const flags = ['--user-data-dir',profile,'--extensions-dir',path.join(tmp,'ext')];
 if (versions[agent]) {
-  const cli = path.resolve(path.dirname(executable), process.platform==='darwin'
-    ? '../Resources/app/out/cli.js' : 'resources/app/out/cli.js');
+  // Windows archives may keep the application under a build-specific directory.
+  const dir = path.dirname(executable);
+  const paths = process.platform==='darwin' ? ['../Resources/app/out/cli.js'] :
+    ['resources/app/out/cli.js', ...fs.readdirSync(dir).map(p=>p+'/resources/app/out/cli.js')];
+  const cli = paths.map(p=>path.resolve(dir,p)).find(p=>fs.existsSync(p));
+  assert(cli,'VS Code CLI was not found in this build');
   const version = versions[agent];
   const result = spawnSync(executable,[cli,...flags,'--install-extension',agent+'@'+version,'--force'],
     {env:{...env,ELECTRON_RUN_AS_NODE:'1'},stdio:'inherit',timeout:180000});
   if (result.error) throw result.error;
   assert.equal(result.status,0,'Marketplace install failed');
+}
+if (env.DASHBOARD_UI_PROBE==='1') {
+  assert(env.GITHUB_ACTIONS==='true', 'Run the optional UI probe on disposable runners only');
+  flags.push('--remote-debugging-address=127.0.0.1','--remote-debugging-port=0');
 }
 const host = spawnSync(executable,[...flags,'--extensionDevelopmentPath='+root,
   '--extensionTestsPath='+path.join(root,'test','agents.cjs'),'--skip-welcome','--skip-release-notes',

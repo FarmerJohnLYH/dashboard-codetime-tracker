@@ -86,14 +86,14 @@ th:nth-child(4) { width:16% }
 .dwell { font-weight:550 }
 tfoot td { border:0; font-weight:550; background:var(--sub) }
 tfoot td:first-child { padding-left:30px }
-.detail-file td { background:var(--sub); height:29px; font-size:12px; border:0 }
+.detail-file td, .project-time td { background:var(--sub); height:29px; font-size:12px; border:0 }
 .detail-file:hover td { background:var(--hover) }
 .file-cell { padding-left:31px }
 .file-location { display:flex; gap:8px; align-items:center; min-width:0 }
 .file-location>strong { flex-shrink:0; max-width:65%; font-weight:500; overflow:hidden; text-overflow:ellipsis }
 .file-kind { font-size:10px; font-weight:600; color:var(--accent); flex:none }
 .path { color:var(--muted); font-size:11px; font-weight:400; user-select:text }
-.detail-file .dwell { font-weight:400 }
+.detail-file .dwell, .project-time .dwell { font-weight:400 }
 .more { color:var(--accent); padding:0 6px; margin-left:13px }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .timeline { padding:2px 12px }
@@ -160,7 +160,7 @@ body:is(.vscode-high-contrast,.vscode-high-contrast-light) .event-card { outline
   header { gap:2px; padding:0 3px }
   nav button { padding:0 5px }
   #today { display:none }
-  th,td,.detail-file td { font-size:11px }
+  th,td,.detail-file td, .project-time td { font-size:11px }
   th,td { padding-inline:3px }
   .project-cell,.file-cell { min-width:85px }
   .minus { margin-left:3px }

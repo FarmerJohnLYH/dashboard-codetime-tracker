@@ -45,7 +45,8 @@ function target(doc) {
 // text editor is still visible in a split. Never inspect a webview's contents.
 function selectedFile() {
   const tab = vscode.window.tabGroups?.activeTabGroup?.activeTab;
-  if (!tab || !vscode.TabInputText) return target(vscode.window.activeTextEditor?.document);
+  if (!vscode.window.tabGroups || !vscode.TabInputText) return target(vscode.window.activeTextEditor?.document);
+  if (!tab) return null;
   const input = tab.input;
   if (input instanceof vscode.TabInputText ||
       (vscode.TabInputNotebook && input instanceof vscode.TabInputNotebook)) return target(input);
@@ -62,7 +63,7 @@ function currentTarget() {
   if (file) {
     // Only remember a real workspace root from this window. Loose files
     // still have their own file time, but do not own an unrelated chat.
-    if (file.project !== file.uri) lastFolder = file.project;
+    if (vscode.window.state.focused && file.project !== file.uri) lastFolder = file.project;
     return file;
   }
   const folder = folders?.length===1 ? folders[0] : folders?.find(f=>f.uri.toString()===lastFolder);

@@ -1,0 +1,25 @@
+name: Remote SSH smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: ['fix/foreground-project-time-1.4.1']
+    paths: ['.github/workflows/remote-smoke.yml', 'scripts/test-remote.*', 'test/remote.cjs']
+permissions:
+  contents: read
+jobs:
+  remote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install the same VS Code build as the local host suite
+        run: |
+          curl -fsSL --retry 2 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb" xvfb xauth
+      - name: Verify local UI storage while connected to a disposable SSH workspace
+        env:
+          DASHBOARD_RUNNER: ${{ runner.environment }}
+        run: xvfb-run -a bash scripts/test-remote.sh

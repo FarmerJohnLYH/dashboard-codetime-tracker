@@ -92,3 +92,33 @@ test('compact table keeps four aligned columns across sorting, pagination and re
  assert.equal(messages.at(-1).value,'2026-12-22');
  dom.window.close();
 });
+
+test('project-only foreground time appears once, without a fake file or inflated keyboard total',()=>{
+ const dom=new JSDOM(fs.readFileSync('media/index.html','utf8'),{runScripts:'dangerously'});
+ const w=dom.window,d=w.document;
+ try {
+  const start=new Date(2026,10,24,9).getTime();
+  const project={id:'p',project:'file:///work',projectName:'work',start,end:start+75000,dwell:75000,
+   active:0,kind:'project',uri:'',path:'',metricsVersion:2};
+  const send=rows=>w.dispatchEvent(new w.MessageEvent('message',{data:{type:'data',date:'2026-11-24',
+   groups:summarize(rows),timeline:require('../src/timeline').compactTimeline(rows)}}));
+  send([project]);
+  d.querySelector('[data-expand]').click();
+  const detail=()=>d.querySelector('.project-time');
+  assert.equal(d.querySelectorAll('.detail-file').length,0);
+  assert.equal(d.querySelector('.project .dwell').textContent,'00:01:15');
+  assert.deepEqual([...detail().cells].map(x=>x.textContent.trim()),['非文件用时','00:01:15','—','—']);
+  d.getElementById('timelineTab').click();
+  assert.equal(d.querySelector('.event-metrics').textContent,'非文件用时');
+  d.getElementById('tableTab').click();
+  const files=Array.from({length:53},(_,i)=>({...project,kind:undefined,id:String(i),uri:'file:///work/'+i,
+   path:'/work/'+i,start:start+75000+i*1000,end:start+76000+i*1000,dwell:1000,keyboardEvents:1}));
+  send([project,...files]);
+  assert.equal(d.querySelector('.project .dwell').textContent,'00:02:08');
+  assert(d.querySelector('.project').textContent.includes('53 次'));
+  d.querySelector('[data-more]').click();
+  assert.equal(d.querySelectorAll('.detail-file').length,53);
+  assert.equal(d.querySelectorAll('.project-time').length,1);
+  assert.equal(detail().cells.length,4);
+ } finally { w.close(); }
+});

@@ -30,11 +30,15 @@ const {timeline} = require('../src/timeline');
    path: '/review/noise/src/noise.c', start: base + 90 * 60000, end: base + 134 * 60000,
    dwell: 44 * 60000, active: 40 * 60000, added: 260, deleted: 90};
   const r3={...r,id:'3',project:'vscode-remote://ssh-remote+demo/other/audio',uri:'vscode-remote://ssh-remote+demo/other/audio/b.c',path:'/other/audio/b.c',start:base+150*60000,end:base+160*60000,dwell:10*60000,active:0,keyboardEvents:0,mouseEvents:0,saves:0,changeEvents:1,added:5000,deleted:2000};
+  const projectTime = {kind:'project', id:'4', project:r.project, projectName:r.projectName, path:'', uri:'',
+   start:base+82*60000, end:base+90*60000, dwell:8*60000, active:0, metricsVersion:2};
   const meta = {[r.project]: {alias: r.name, task: 'DEMO-1234', type: 'SubTask'},
    [r2.project]: {alias: r2.name, task: 'DEMO-1234', type: 'SubTask'},[r3.project]:{alias:r.name,task:'DEMO-1234',type:'SubTask'}};
   await page.evaluate(d => window.postMessage(d, '*'), {type: 'data', date: '2026-11-24',
-   timeline:timeline([r,r2,r3],meta), rows: [r, r2, r3].map(r => ({...r, task: meta[r.project].task})), groups: summarize([r, r2, r3], meta)});
+   timeline:timeline([r,r2,r3,projectTime],meta), rows: [r, r2, r3].map(r => ({...r, task: meta[r.project].task})), groups: summarize([r, r2, r3, projectTime], meta)});
   await page.getByRole('button', {name: '展开文件'}).first().click();
+  assert.equal(await page.locator('.project-time .dwell').textContent(),'00:08:00');
+  assert.equal(await page.locator('.project .dwell').first().textContent(),'01:40:00');
   assert(await page.getByText(r.path, {exact: true}).isVisible());
   assert.equal(await page.getByText('合并 2 个路径',{exact:true}).count(),0);
   assert(await page.getByText(r3.path,{exact:true}).isVisible());
