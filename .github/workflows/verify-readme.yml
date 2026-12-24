@@ -1,0 +1,48 @@
+name: Verify localized names and render examples
+on:
+  push:
+    branches: [preview/work-hours-tracker-1.4.2]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check availability of publishing channels
+        env:
+          HAS_MARKET: ${{ secrets.VSCE_PAT != '' || secrets.VSCODE_MARKETPLACE_TOKEN != '' || secrets.VSCE_TOKEN != '' || secrets.VS_MARKETPLACE_TOKEN != '' || secrets.AZURE_DEVOPS_PAT != '' }}
+          HAS_OPEN: ${{ secrets.OVSX_PAT != '' || secrets.OPENVSX_TOKEN != '' || secrets.OPEN_VSX_TOKEN != '' || secrets.OPENVSX_PAT != '' }}
+        run: echo "Configured stores marketplace=$HAS_MARKET openvsx=$HAS_OPEN"
+      - run: npm ci --no-audit --no-fund
+      - run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - run: npx playwright install chromium
+      - run: node scripts/readme-images.cjs
+      - name: Keep generated screenshots on the preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/images/dashboard-{table,timeline}.png
+          git diff --cached --quiet || git commit -m "docs: capture the 77-minute example in the current report"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/preview/work-hours-tracker-1.4.2
+      - run: npm run test:coverage && npm run test:browser
+      - name: Inspect VSIX and native localization
+        run: |
+          npx vsce package --no-dependencies --out "$RUNNER_TEMP/Work-Hours-Tracker-1.4.2.vsix"
+          unzip -Z1 "$RUNNER_TEMP/Work-Hours-Tracker-1.4.2.vsix"
+          unzip -p "$RUNNER_TEMP/Work-Hours-Tracker-1.4.2.vsix" extension.vsixmanifest | grep -F 'Work Hours Tracker'
+          curl -fsSL --retry 1 https://update.code.visualstudio.com/1.151.1/linux-deb-x64/stable -o "$RUNNER_TEMP/code.deb"
+          echo "a640c30d7111d6d0bddf9e8aa3ebec9a9a541a43d2299453eb75ad77123f7d93  $RUNNER_TEMP/code.deb" | sha256sum -c -
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "$RUNNER_TEMP/code.deb"
+          VSCODE_PATH=/usr/share/code/code xvfb-run -a npm run test:host

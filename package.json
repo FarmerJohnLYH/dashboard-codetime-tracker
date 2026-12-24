@@ -1,8 +1,8 @@
 {
   "name": "dashboard-simple-code-time-tracker",
-  "displayName": "Dashboard - a simple code time tracker",
-  "description": "Local project time, document changes and editor activity tracking with a minimal dashboard.",
-  "version": "1.4.1",
+  "displayName": "%displayName%",
+  "description": "%description%",
+  "version": "1.4.2",
   "publisher": "YuanhaoLiu",
   "engines": {
     "vscode": "^1.85.0",
@@ -28,22 +28,24 @@
     "commands": [
       {
         "command": "dashboard.open",
-        "title": "Dashboard: Open"
+        "title": "%open%",
+        "category": "%displayName%"
       },
       {
         "command": "dashboard.export",
-        "title": "Dashboard: Export Raw Data"
+        "title": "%export%",
+        "category": "%displayName%"
       }
     ],
     "configuration": {
-      "title": "Dashboard",
+      "title": "%displayName%",
       "properties": {
         "dashboard.idleMinutes": {
           "type": "number",
           "default": 5,
           "minimum": 1,
           "maximum": 60,
-          "description": "Active time stops after this many minutes without editor activity."
+          "description": "%idle%"
         }
       }
     }
