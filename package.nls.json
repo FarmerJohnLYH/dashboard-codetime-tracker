@@ -1,0 +1,7 @@
+{
+  "displayName": "Work Hours Tracker",
+  "description": "Track time by project in VS Code and Kiro, including time in AI chat and the terminal. Data stays local.",
+  "open": "Open Report",
+  "export": "Export All Records (JSON)",
+  "idle": "Stop counting editor activity after this many minutes of inactivity. Project time continues while the IDE is focused."
+}

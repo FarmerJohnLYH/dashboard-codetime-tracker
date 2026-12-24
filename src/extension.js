@@ -10,6 +10,8 @@ const {buildExport, exportToFile} = require('./export');
 const {compactTimeline} = require('./timeline');
 
 const checkpointRows = 512;
+// VS Code resolves package.nls against the display language before activation.
+let displayName;
 let tracker, store, panel, status, timer, ctx, exporting, opening;
 let lastFolder;
 let savedRevision, writing, requested, saveError, lastError;
@@ -20,7 +22,7 @@ function drawStatus() {
   if (!status) return;
   const minutes = Math.floor(statusTotal/60000);
   const text = `$(code) ${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
-  const tooltip = ['今天所有项目的前台用时（小时:分钟，含 IDE 内的对话和终端）','点击打开代码时间统计',
+  const tooltip = ['今天所有项目的前台用时（小时:分钟，含 IDE 内的对话和终端）','点击打开报表 · '+displayName,
     ...statusWarnings,saveError,lastError].filter(Boolean).join('\n');
   if (status.text !== text) status.text = text;
   if (status.tooltip !== tooltip) status.tooltip = tooltip;
@@ -29,7 +31,7 @@ function drawStatus() {
 function report(error) {
   if (!status) return;
   const message = error.message || String(error);
-  if (message !== lastError) vscode.window.showErrorMessage('Dashboard: '+message);
+  if (message !== lastError) vscode.window.showErrorMessage(displayName+': '+message);
   lastError = message;
   drawStatus();
 }
@@ -107,7 +109,7 @@ function flush() {
         await store.save(tracker.rows.map(row=>({...row})));
       } catch (error) {
         const message = error.message || String(error);
-        if (saveError !== message) vscode.window.showErrorMessage('Dashboard: '+message);
+        if (saveError !== message) vscode.window.showErrorMessage(displayName+': '+message);
         saveError = message;
         drawStatus();
         return;
@@ -271,7 +273,7 @@ async function open() {
   opening=(async()=>{
     const template=await fs.readFile(path.join(ctx.extensionPath,'media','index.html'),'utf8');
     if (current!==tracker || !status) return;
-    const owner=vscode.window.createWebviewPanel('dashboard','Dashboard',vscode.ViewColumn.Active,
+    const owner=vscode.window.createWebviewPanel('dashboard',displayName,vscode.ViewColumn.Active,
       {enableScripts:true,localResourceRoots:[]});
     panel=owner;
     owner.onDidDispose(()=>{
@@ -294,6 +296,8 @@ function idleInterval() {
 }
 function activate(context) {
   ctx=context;
+  const title=context.extension?.packageJSON?.displayName;
+  displayName=title && title!=='%displayName%' ? title : require('../package.nls.json').displayName;
   lastFolder=undefined;
   exporting=writing=panel=opening=lastRender=null;
   savedRevision=0;
@@ -306,7 +310,7 @@ function activate(context) {
   statusTotal=0;
   statusWarnings=[];
   status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,1);
-  status.name='Dashboard 今日总时间';
+  status.name=displayName;
   status.command='dashboard.open';
   drawStatus();
   status.show();

@@ -35,6 +35,8 @@ exports.run = async () => {
     assert(ext,'Expected the development extension');
     assert.equal(await fs.realpath(ext.extensionPath),await fs.realpath(path.resolve(__dirname,'..')));
     await ext.activate();
+    assert(['工时记录','工時記錄','Work Hours Tracker'].includes(ext.packageJSON.displayName),'The host should localize the display name');
+    report.displayName=ext.packageJSON.displayName;
 
     const store = new Storage(path.join(sandbox,'profile','User','globalStorage',ext.id.toLowerCase()));
     const project = folder.uri.toString();
@@ -124,7 +126,7 @@ exports.run = async () => {
     }
 
     await vscode.commands.executeCommand('dashboard.open');
-    const dashboardActive = () => tab()?.label==='Dashboard' && tab()?.input instanceof vscode.TabInputWebview;
+    const dashboardActive = () => tab()?.label===ext.packageJSON.displayName && tab()?.input instanceof vscode.TabInputWebview;
     await until(dashboardActive,'Dashboard tab');
     await pause(250);
     const start=Date.now();

@@ -120,7 +120,7 @@ exports.run = async () => {
     }
     async function checkpoint(start, until) {
       await execute('dashboard.open');
-      await waitFor(() => observe().tab === 'TabInputWebview' && observe().label === 'Dashboard', 'active Dashboard');
+      await waitFor(() => observe().tab === 'TabInputWebview' && observe().label === dashboard.packageJSON.displayName, 'active Dashboard');
       let rows;
       await waitFor(async () => {
         rows = await projectRows(start);
