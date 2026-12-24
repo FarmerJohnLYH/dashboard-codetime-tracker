@@ -11,3 +11,5 @@ docs/native-review/**
 
 scripts/**
 .github/**
+docs/images/**
+TEST-REPORT.md

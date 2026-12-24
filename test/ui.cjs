@@ -42,12 +42,32 @@ const {timeline} = require('../src/timeline');
   assert.equal(await page.getByText('Jira任务', {exact: true}).count(), 0);
   assert(await page.getByRole('button',{name:'导出',exact:true}).isVisible());
   assert.equal(await page.locator('th').filter({hasText:'键盘活动'}).count(), 1);assert(await page.locator('.project-detail').isVisible());
+  assert.deepEqual(await page.locator('th').allTextContents(), ['项目','实际用时','字符增删','键盘活动']);
+  for (const width of [1440,940,760,540,412,380,360,320]) {
+   await page.setViewportSize({width,height:700});
+   const dimensions=await page.evaluate(()=>{
+    const table=document.querySelector('table');
+    const bounds=el=>el.getBoundingClientRect();
+    const columns=[...table.querySelectorAll('th')].map(el=>bounds(el).right);
+    const rows=[...table.querySelectorAll('tbody tr,tfoot tr')];
+    return {
+     scroll:document.querySelector('main').scrollWidth,
+     head:document.querySelector('header').scrollWidth,
+     aligned:rows.every(row=>row.cells.length===4 && [...row.cells].every((el,i)=>Math.abs(bounds(el).right-columns[i])<1)),
+     project:bounds(table.querySelector('.project')).height,
+     file:bounds(table.querySelector('.detail-file')).height
+    };
+   });
+   assert(dimensions.scroll<=width+1 && dimensions.head<=width+1,JSON.stringify({width,...dimensions}));
+   assert(dimensions.aligned && dimensions.project<=32 && dimensions.file<=29);
+  }
+  await page.setViewportSize({width:1440,height:900});
   if(process.env.DASHBOARD_SCREENSHOTS){
    await fs.mkdir(process.env.DASHBOARD_SCREENSHOTS,{recursive:true});
    await page.evaluate(()=>{document.body.className='vscode-dark';});
    await page.screenshot({path:process.env.DASHBOARD_SCREENSHOTS+'/table-dark.png',fullPage:true});
   }
-  assert(await page.locator('.file-metrics').first().isVisible());
+  assert(await page.locator('.detail-file .file-metrics').first().isVisible());
   await page.getByRole('button',{name:'收起文件',exact:true}).first().click();assert.equal(await page.locator('.project-detail').count(),0);
   await page.getByRole('button',{name:'展开文件',exact:true}).first().click();
   await page.getByRole('button', {name: '时间线', exact: true}).click();
@@ -75,11 +95,11 @@ const {timeline} = require('../src/timeline');
   await strip.locator('.event-card').first().waitFor();
   const geometry=await strip.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,cards:[...el.children].map(c=>({width:c.getBoundingClientRect().width,height:c.getBoundingClientRect().height,left:c.getBoundingClientRect().left})),left:el.getBoundingClientRect().left}));
   assert.equal(geometry.cards.length,8);assert(geometry.scrollWidth>geometry.width);
-  assert(geometry.cards.every(c=>Math.abs(c.width-geometry.cards[0].width)<1&&c.height===132));
+  assert(geometry.cards.every(c=>Math.abs(c.width-geometry.cards[0].width)<1&&c.height===44));
   assert(geometry.cards[3].left+geometry.cards[3].width<=geometry.left+geometry.width+1);
   assert(geometry.cards[4].left>=geometry.left+geometry.width);
   assert.equal(await page.locator('.event-card').filter({hasText:'短事件'}).count(),1);
-  const heights=await page.locator('.event-card').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));assert(heights.every(h=>h===132));
+  const heights=await page.locator('.event-card').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height));assert(heights.every(h=>h===44));
   if(process.env.DASHBOARD_SCREENSHOTS){await page.screenshot({path:process.env.DASHBOARD_SCREENSHOTS+'/timeline-B-desktop.png',fullPage:true});await page.getByRole('button',{name:'表格',exact:true}).click();await page.screenshot({path:process.env.DASHBOARD_SCREENSHOTS+'/table-minimal.png',fullPage:true});await page.getByRole('button',{name:'时间线',exact:true}).click();}
   await page.getByRole('button',{name:'向右查看项目',exact:true}).first().click();
   await page.waitForFunction(()=>document.querySelector('.event-strip').scrollLeft>100);
@@ -89,7 +109,7 @@ const {timeline} = require('../src/timeline');
   await page.evaluate(d=>window.postMessage(d,'*'),denseData);
   await page.waitForFunction(expected=>Math.abs(document.querySelector('.event-strip').scrollLeft-expected)<2,offset);
   await strip.locator('article.event-card').last().click();assert.equal(await page.locator('.project-detail, .event-detail').count(),0);
-  assert.equal(await strip.locator('.event-card').last().evaluate(el=>el.getBoundingClientRect().height),132);
+  assert.equal(await strip.locator('.event-card').last().evaluate(el=>el.getBoundingClientRect().height),44);
   assert.equal(await page.locator('#minMinutes').count(),0);
   const idle=page.locator('.idle-card').first();assert(await idle.count());
   const projectColor=await page.locator('article.event-card').first().evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -110,7 +130,7 @@ const {timeline} = require('../src/timeline');
   await page.evaluate(() => window.postMessage({type: 'data', date: '2026-11-25', groups: [], rows: []}, '*'));
   await page.getByText('当天暂无记录', {exact: false}).waitFor();
   assert.deepEqual(errors, []);
-  console.log('UI PASS: half-hour B timeline, 1/2/3/4 equal columns, overflow scrolling, fixed 132px cards, idle cards, all short projects, scroll restoration, table-only details, table/export, 412px layout, four themes, no CSP errors');
+  console.log('UI PASS: compact half-hour timeline, 1/2/3/4 equal columns, overflow scrolling, fixed 44px cards, idle cards, all short projects, scroll restoration, table-only details, table/export, 412px layout, four themes, no CSP errors');
  } finally {
   await browser.close();
  }

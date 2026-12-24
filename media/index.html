@@ -1,34 +1,434 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';"><style nonce="__NONCE__">
-:root{color-scheme:light}body.vscode-dark,body.vscode-high-contrast{color-scheme:dark}body.vscode-high-contrast-light{color-scheme:light}*{box-sizing:border-box}body{font:14px var(--vscode-font-family,system-ui);color:var(--vscode-foreground,#ccc);background:var(--vscode-editor-background,#1e1e1e);margin:0;padding:24px 28px}#export{margin-left:auto;white-space:nowrap;border:1px solid var(--vscode-panel-border,#383838)}header{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--vscode-panel-border,#383838);margin-bottom:24px;height:64px}button,input{font:inherit;color:inherit}button{border:0;background:transparent;cursor:pointer;padding:8px 12px;border-radius:3px}button:hover{background:var(--vscode-list-hoverBackground,#303030)}button:focus-visible,input:focus-visible{outline:1px solid var(--vscode-focusBorder,#007acc)}input{background:transparent;border:0;padding:8px;width:150px}nav{display:flex;align-self:stretch;margin-left:18px;gap:18px}nav button{border-radius:0;border-bottom:2px solid transparent;padding:8px 12px}nav button.selected{color:var(--vscode-textLink-foreground,#4daafc);border-color:var(--vscode-textLink-foreground,#4daafc)}.table-scroll{overflow-x:auto}table{min-width:720px;width:100%;border-collapse:collapse;text-align:left}th{font-weight:500;color:var(--vscode-descriptionForeground,#aaa);padding:12px 8px;font-size:13px}td{padding:12px 8px;border-top:1px solid var(--vscode-panel-border,#383838)}th:nth-child(n+2),td:nth-child(n+2){text-align:right;white-space:nowrap}.name{font-weight:600}.chev{width:28px;padding:4px}.pencil{font-size:16px;opacity:.65;padding:4px 8px}.muted{color:var(--vscode-descriptionForeground,#aaa);font-size:12px}.plus{color:var(--vscode-gitDecoration-addedResourceForeground,#81b88b)}.minus{color:var(--vscode-gitDecoration-deletedResourceForeground,#e48787);margin-left:12px}.name{overflow-wrap:anywhere}.detail{padding:14px 36px;background:var(--vscode-list-inactiveSelectionBackground,#252526)}.file{padding:6px 0}.path{font:12px var(--vscode-editor-font-family,monospace);overflow-wrap:anywhere;white-space:normal}.file .muted{margin-top:5px}.bucket{display:grid;grid-template-columns:74px minmax(0,1fr);gap:18px;border-top:1px solid var(--vscode-panel-border,#383838);padding:16px 0}.bucket-time{font:13px var(--vscode-editor-font-family,monospace);color:var(--vscode-descriptionForeground,#aaa);padding-top:8px}.bucket-body{min-width:0}.row-tools{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--vscode-descriptionForeground,#aaa)}.row-tools[hidden]{display:none}.row-tools button{padding:2px 9px;border:1px solid var(--vscode-panel-border,#444)}.row-tools button:disabled{opacity:.3;cursor:default}.event-strip{display:grid;grid-auto-flow:column;gap:12px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:9px;scrollbar-width:thin;grid-auto-columns:100%}.event-strip.cards-2{grid-auto-columns:calc((100% - 12px)/2)}.event-strip.cards-3{grid-auto-columns:calc((100% - 24px)/3)}.event-strip.cards-4{grid-auto-columns:calc((100% - 36px)/4)}.event-card{height:132px;width:100%;min-width:0;scroll-snap-align:start;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:13px 14px;border:1px solid #519e6a;border-radius:5px;background:#e9f5ed;color:#193d26;overflow:hidden}.vscode-dark .event-card,.vscode-high-contrast .event-card{background:#223b2e;color:#dbeee2;border-color:#62ac7c}.vscode-high-contrast .event-card,.vscode-high-contrast-light .event-card{border-width:2px}.event-heading{display:flex;align-items:center;gap:8px;line-height:20px}.event-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.event-heading>span{margin-left:auto;font-size:12px;white-space:nowrap;flex-shrink:0}.event-metrics{font-size:11px;margin-top:auto;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;opacity:.85;display:flex;justify-content:space-between;gap:8px}.event-duration{font-size:24px;font-weight:500;margin-top:12px}.timeline-empty{padding:44px 0;text-align:center;color:var(--vscode-descriptionForeground,#aaa)}@media(max-width:1000px){.event-strip.cards-3,.event-strip.cards-4{grid-auto-columns:calc((100% - 12px)/2)}}@media(max-width:650px){.bucket{grid-template-columns:48px minmax(0,1fr);gap:10px}.event-strip.cards-2,.event-strip.cards-3,.event-strip.cards-4{grid-auto-columns:100%}.bucket-time{font-size:11px}}.empty{padding:70px 0;color:var(--vscode-descriptionForeground,#aaa);text-align:center;line-height:2}.hint{margin-top:22px;color:var(--vscode-descriptionForeground,#aaa);font-size:12px} @media(max-width:650px){body{padding:12px}header{gap:0;flex-wrap:wrap;height:auto;min-height:64px}nav{margin-left:2px;gap:0}td,th{padding:10px 4px}.line{gap:6px}.entry .path{margin-left:0}.time{width:94px}table{font-size:12px}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__';">
+<style nonce="__NONCE__">
+* { box-sizing:border-box }
+:root { color-scheme:light }
+body {
+  --bg:var(--vscode-editor-background,#fff);
+  --fg:var(--vscode-foreground,#252a30);
+  --muted:var(--vscode-descriptionForeground,#636a74);
+  --line:var(--vscode-panel-border,#e1e4e8);
+  --accent:var(--vscode-textLink-foreground,#0067b8);
+  --hover:var(--vscode-list-hoverBackground,#f2f5f8);
+  --sub:color-mix(in srgb,var(--fg) 4%,var(--bg));
+  --plus:var(--vscode-gitDecoration-addedResourceForeground,#157345);
+  --minus:var(--vscode-gitDecoration-deletedResourceForeground,#b13d3d);
+  --work:#19734b; --idle:#906402;
+  margin:0; background:var(--bg); color:var(--fg);
+  font:13px/1.4 var(--vscode-font-family,system-ui);
+  font-variant-numeric:tabular-nums;
+  display:flex; flex-direction:column; height:100vh;
+}
+body:is(.vscode-dark,.vscode-high-contrast) {
+  color-scheme:dark;
+  --bg:var(--vscode-editor-background,#1e1e1e);
+  --fg:var(--vscode-foreground,#dadada);
+  --muted:var(--vscode-descriptionForeground,#a5a8ad);
+  --line:var(--vscode-panel-border,#383838);
+  --hover:var(--vscode-list-hoverBackground,#2a2d2e);
+  --accent:var(--vscode-textLink-foreground,#64b5f6);
+  --plus:var(--vscode-gitDecoration-addedResourceForeground,#81c995);
+  --minus:var(--vscode-gitDecoration-deletedResourceForeground,#f18b89);
+  --work:#7ace9f; --idle:#e1ba5b;
+}
+button,input { font:inherit; color:inherit; background:none; border:0; padding:0; min-width:0 }
+button { display:inline-flex; align-items:center; justify-content:center; gap:5px; height:26px; min-width:26px; border-radius:3px; cursor:pointer }
+button:hover:not(:disabled), input:hover { background:var(--hover) }
+button:disabled { cursor:default; opacity:.35 }
+:focus-visible { outline:1px solid var(--vscode-focusBorder,var(--accent)); outline-offset:-1px }
+svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.45; stroke-linecap:round; stroke-linejoin:round; flex:none }
+[hidden] { display:none!important }
+header,nav,.date-group { display:flex; align-items:center }
+header { gap:12px; padding:0 12px; height:40px; flex:none; border-bottom:1px solid var(--line); white-space:nowrap }
+nav { height:100%; gap:4px }
+nav button { padding:0 10px; color:var(--muted); border-radius:0; height:100%; border-block:2px solid transparent }
+nav button.selected { color:var(--fg); border-bottom-color:var(--accent) }
+.date-group { gap:1px }
+#date { width:126px; height:26px; padding:0 4px; border-radius:3px }
+#today { padding:0 6px; font-size:12px; color:var(--accent) }
+#export { margin-left:auto; padding:0 6px }
+#warnings:not(:empty) { padding:5px 12px; color:var(--vscode-editorWarning-foreground,var(--idle)); overflow-wrap:anywhere }
+main { flex:1; min-height:0; overflow:auto; scrollbar-width:thin }
+.empty { text-align:center; padding:36px 8px; color:var(--muted) }
+table { border-spacing:0; width:100%; font-variant-numeric:tabular-nums }
+th,td { text-align:right; white-space:nowrap; padding:0 12px; height:32px; border-bottom:1px solid color-mix(in srgb,var(--fg) 10%,transparent) }
+th { position:sticky; z-index:2; top:0; background:var(--bg); font-size:12px; color:var(--muted); font-weight:400; height:30px; border-color:var(--line) }
+th:first-child,td:first-child { text-align:left }
+th:first-child { padding-left:31px }
+th button { color:inherit; min-width:0; font-size:inherit }
+th[aria-sort] button::after { content:'↓'; color:var(--accent); margin-left:-2px }
+th[aria-sort="ascending"] button::after { content:'↑' }
+th button:hover { color:var(--fg) }
+tr.project:hover, tr.project:focus-within { background:var(--hover) }
+tr.project:has([aria-expanded=true]) { background:var(--vscode-list-inactiveSelectionBackground,color-mix(in srgb,var(--accent) 12%,var(--bg))) }
+.project-cell, .file-cell { width:44%; max-width:0; min-width:116px }
+.project-cell { padding-left:10px }
+th:nth-child(2) { width:17% }
+th:nth-child(3) { width:23% }
+th:nth-child(4) { width:16% }
+.project-name { display:flex; align-items:center }
+.chev { flex:0 1 auto; justify-content:flex-start; padding-right:4px; gap:5px; min-width:0 }
+.project .chev:hover { background:transparent; color:var(--accent) }
+.chev svg { color:var(--muted) }
+.chev[aria-expanded=true] svg { transform:rotate(90deg) }
+.name,.path,.event-heading strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500 }
+.pencil { color:var(--muted); opacity:0 }
+.pencil svg { width:14px; height:14px }
+.project:is(:hover,:focus-within,:has([aria-expanded=true])) .pencil { opacity:1 }
+@media (hover:none) { .pencil { opacity:1 } }
+.plus { color:var(--plus) }
+.minus { color:var(--minus); margin-left:9px }
+.muted { color:var(--muted); font-size:12px }
+.dwell { font-weight:550 }
+tfoot td { border:0; font-weight:550; background:var(--sub) }
+tfoot td:first-child { padding-left:30px }
+.detail-file td { background:var(--sub); height:29px; font-size:12px; border:0 }
+.detail-file:hover td { background:var(--hover) }
+.file-cell { padding-left:31px }
+.file-location { display:flex; gap:8px; align-items:center; min-width:0 }
+.file-location>strong { flex-shrink:0; max-width:65%; font-weight:500; overflow:hidden; text-overflow:ellipsis }
+.file-kind { font-size:10px; font-weight:600; color:var(--accent); flex:none }
+.path { color:var(--muted); font-size:11px; font-weight:400; user-select:text }
+.detail-file .dwell { font-weight:400 }
+.more { color:var(--accent); padding:0 6px; margin-left:13px }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.timeline { padding:2px 12px }
+.bucket { display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; padding:3px 0 }
+.bucket-time { color:var(--muted); font-size:12px }
+.bucket-body { min-width:0; display:flex; align-items:center; gap:4px }
+.event-strip { min-width:0; flex:1; display:grid; grid-auto-flow:column; gap:6px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; scrollbar-width:none; grid-auto-columns:100% }
+.event-strip.cards-2 { grid-auto-columns:calc((100% - 6px)/2) }
+.event-strip.cards-3 { grid-auto-columns:calc((100% - 12px)/3) }
+.event-strip.cards-4 { grid-auto-columns:calc((100% - 18px)/4) }
+.row-tools { display:flex }
+.row-tools button { min-width:22px; color:var(--muted) }
+.event-card {
+  --tone:var(--work);
+  height:44px; min-width:0; scroll-snap-align:start; display:grid;
+  grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:8px;
+  padding:3px 9px; border-radius:3px; border-left:2px solid var(--tone);
+  background:color-mix(in srgb,var(--tone) 10%,var(--bg));
+}
+.event-heading strong { display:block }
+.event-duration { font-weight:550; font-size:13px; color:var(--tone) }
+.event-metrics { grid-column:1/-1; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.idle-card { --tone:var(--idle); background:color-mix(in srgb,var(--tone) 8%,var(--bg)) }
+.idle-card .event-heading { color:var(--tone) }
+body:is(.vscode-high-contrast,.vscode-high-contrast-light) .event-card { outline:1px solid var(--vscode-contrastBorder,currentColor); outline-offset:-1px }
+@media(max-width:1000px) {
+  th,td { padding-inline:7px }
+  .event-strip.cards-4 { grid-auto-columns:calc((100% - 12px)/3) }
+}
+@media(max-width:660px) {
+  .event-strip.cards-4,.event-strip.cards-3 { grid-auto-columns:calc((100% - 6px)/2) }
+}
+@media(max-width:740px) {
+  header { padding:0 6px; gap:6px }
+  nav { gap:0 }
+  nav button { padding:0 7px }
+  #export span { display:none }
+  table { font-size:12px }
+  .project-cell,.file-cell { width:38% }
+  .pencil { min-width:20px }
+  .file-location>strong { max-width:100% }
+  .file-location .path, .file-kind { display:none }
+  .timeline { padding:2px 6px }
+  .bucket { grid-template-columns:41px minmax(0,1fr) }
+}
+@media(max-width:520px) {
+  .event-strip.cards-2,.event-strip.cards-3,.event-strip.cards-4 { grid-auto-columns:100% }
+  .date-group button { min-width:23px }
+  #date { width:118px }
+  #export { padding:0 4px }
+  th,td { padding-inline:4px }
+  th:first-child,.file-cell,tfoot td:first-child { padding-left:19px }
+  .project-cell,.file-cell { width:35%; min-width:94px }
+  .project-cell { padding-left:2px; padding-right:0 }
+  .project-name { position:relative }
+  .chev { gap:1px; padding-right:0 }
+  .pencil { min-width:19px; width:19px }
+  .pencil:hover { background:var(--hover) }
+  .minus { margin-left:5px }
+  .suffix { display:none }
 
-.idle-card,.idle-card:hover{background:#fff5ce;border-color:#b29130;color:#594500;cursor:default}.vscode-dark .idle-card,.vscode-dark .idle-card:hover,.vscode-high-contrast .idle-card,.vscode-high-contrast .idle-card:hover{background:#3e361f;border-color:#c4a64f;color:#f5e7af} .project-detail{padding:4px 0}.detail-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:2px 0 14px}.detail-heading>strong{font-size:13px;font-weight:500}.detail-file{padding:18px 0;border-top:1px solid var(--vscode-panel-border,#444)}.file-heading{display:flex;justify-content:space-between;gap:24px}.file-location{min-width:0}.file-location>strong{font-size:14px;overflow-wrap:anywhere}.file-location .path{margin-top:6px;color:var(--vscode-descriptionForeground,#aaa)}.file-duration{display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap;font-size:13px}.file-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:18px}.file-metrics>div{display:flex;align-items:center;gap:12px}.file-metrics>div>span{font-size:12px;color:var(--vscode-descriptionForeground,#aaa)}.file-metrics strong{font-size:13px;font-weight:500}.file-secondary{margin-top:14px}@media(max-width:650px){.detail{padding:14px 20px}.file-metrics{gap:12px}.file-metrics>div{flex-direction:column;align-items:flex-start;gap:6px}}
-</style></head><body><header><button id="prev" aria-label="前一天">‹</button><input id="date" type="date" aria-label="日期"><button id="next" aria-label="后一天">›</button><nav><button id="tableTab" class="selected">表格</button><button id="timelineTab">时间线</button></nav><button id="export" title="导出全部历史原始数据（JSON）">导出</button></header><div id="warnings" class="hint" role="status"></div><main id="content"></main><script nonce="__NONCE__">
-const vscode=typeof acquireVsCodeApi==='function'?acquireVsCodeApi():{postMessage:()=>{},getState:()=>null,setState:()=>{}};
-let saved=vscode.getState(),state={view:saved?.view==='timeline'?'timeline':'table',expanded:Array.isArray(saved?.expanded)?saved.expanded.filter(x=>typeof x==='string'):[]},data={groups:[],rows:[]};const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const mins=t=>t>0&&t<3000?'不足0.1分钟':`${Math.round(t/60000*10)/10}分钟`,clock=t=>new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false}),delta=r=>`<span class="plus">+${r.added}</span><span class="minus">-${r.deleted}</span>`;
-const measured=(r,k)=>r.metricsVersion===2||r.measuredRecords?`${r[k]||0}${r.legacyRecords?' *':''}`:'—';
-const scrollPositions=new Map();
-let scrollDate;
-function preserveScroll(){document.querySelectorAll('.event-strip').forEach(el=>scrollPositions.set(el.dataset.bucket,el.scrollLeft));}
-function updateArrows(strip){const body=strip.closest('.bucket-body');const controls=body.querySelector('.row-tools');if(controls)controls.hidden=strip.scrollWidth<=strip.clientWidth+1;body.querySelectorAll('[data-shift]').forEach(b=>{b.disabled=Number(b.dataset.shift)<0?strip.scrollLeft<=1:strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-1;});}
-function restoreScroll(){document.querySelectorAll('.event-strip').forEach(el=>{el.scrollLeft=scrollPositions.get(el.dataset.bucket)||0;el.onscroll=()=>{scrollPositions.set(el.dataset.bucket,el.scrollLeft);updateArrows(el);};updateArrows(el);});}
-window.addEventListener('resize',()=>document.querySelectorAll('.event-strip').forEach(updateArrows));
-function projectDetail(project){
- return `<section class="project-detail" aria-label="${esc(project.name)} 项目详情"><div class="detail-heading"><strong>文件明细</strong><span class="muted">${esc(data.date)} · ${project.files.length} 个文件</span></div>${project.files.map(f=>`<div class="detail-file"><div class="file-heading"><div class="file-location"><strong>${esc(String(f.path||'未命名文件').split(/[\\/]/).pop())}</strong><div class="path">${esc(f.path)}</div></div><div class="file-duration"><span>实际用时 ${mins(f.dwell)}</span><span class="muted">活跃 ${mins(f.active)}</span></div></div><div class="file-metrics"><div><span>文档变更</span><strong>${measured(f,'changeEvents')} 次</strong></div><div><span>字符增删</span><strong>${delta(f)}</strong></div><div><span>键盘活动</span><strong>${measured(f,'keyboardEvents')} 次</strong></div><div><span>保存</span><strong>${measured(f,'saves')} 次</strong></div></div><div class="file-secondary muted">鼠标选择 ${measured(f,'mouseEvents')} 次 · 换行 +${f.linesAdded||0} / -${f.linesDeleted||0} · 撤销 ${f.undo||0} / 重做 ${f.redo||0}</div></div>`).join('')}</section>`;
 }
-function drawTimeline(){
- const model=data.timeline||{buckets:[]};
- return '<div class="timeline">'+model.buckets.map(bucket=>{
-  const key=String(bucket.start),count=bucket.items.length+(bucket.idle>0?1:0);
-  return `<section class="bucket"><time class="bucket-time" title="${esc(new Date(bucket.start).toString())}">${clock(bucket.start)}</time><div class="bucket-body"><div class="event-strip cards-${Math.min(4,count)}" data-bucket="${key}" tabindex="0" role="region" aria-label="${clock(bucket.start)} 项目与空闲，可左右滚动">${bucket.items.map(item=>{
-   return `<article class="event-card"><span class="event-heading"><strong title="${esc(item.name)}">${esc(item.name)}</strong></span><span class="event-duration" title="本时段实际用时；跨时段记录按重叠时长分摊">${mins(item.dwell)}</span><span class="event-metrics">${item.files.length} 个文件<span>活跃 ${mins(item.active)}</span></span></article>`;
-  }).join('')}${bucket.idle>0?`<div class="event-card idle-card" role="note" aria-label="空闲 ${mins(bucket.idle)}" title="30 分钟减去本时段全部项目的实际用时"><span class="event-heading"><strong>空闲</strong></span><span class="event-duration">${mins(bucket.idle)}</span><span class="event-metrics">本时段未计入项目的时间</span></div>`:''}</div>${count>1?`<div class="row-tools"><button data-shift="-1" data-strip="${key}" aria-label="向左查看项目">‹</button><button data-shift="1" data-strip="${key}" aria-label="向右查看项目">›</button></div>`:''}</div></section>`;
- }).join('')+(model.buckets.length?'':'<div class="timeline-empty">当天暂无记录</div>')+'</div>';
+@media(max-width:380px) {
+  header { gap:2px; padding:0 3px }
+  nav button { padding:0 5px }
+  #today { display:none }
+  th,td,.detail-file td { font-size:11px; padding-inline:3px }
+  .project-cell,.file-cell { min-width:85px }
+  .minus { margin-left:3px }
+  .name { font-size:12px }
+  .date-group button { min-width:22px }
 }
-function draw(){ preserveScroll(); $('tableTab').classList.toggle('selected',state.view==='table');$('timelineTab').classList.toggle('selected',state.view==='timeline');vscode.setState(state);if(!data.rows.length){$('content').innerHTML='<div class="empty">当天暂无记录<br><span class="muted">打开文件开始工作，统计会自动记录。</span></div>';return;}
-if(state.view==='table'){$('content').innerHTML='<div class="table-scroll"><table><thead><tr><th>项目</th><th>实际用时</th><th>活跃时间</th><th>文件变更</th><th>键盘活动</th><th>保存次数</th></tr></thead><tbody>'+data.groups.map((g,i)=>{const expanded=state.expanded.includes('project:'+g.project);return `<tr><td><button class="chev" data-expand="${i}" aria-label="${expanded?'收起文件':'展开文件'}" aria-expanded="${expanded}">${expanded?'⌄':'›'}</button><span class="name">${esc(g.name)}</span><button class="pencil" data-alias="${i}" aria-label="重命名项目">✎</button></td><td title="代码文件前台停留时间，包含静止阅读">${mins(g.dwell)}</td><td title="近期有键盘、鼠标选择或滚动活动的前台时间">${mins(g.active)}</td><td title="VS Code 已打开文档的累计变更，可能包含 Git 操作；并非仓库净差异"><div>${g.changedFiles} 文件 · ${measured(g,'changeEvents')} 次</div><div class="muted">${delta(g)} 字符</div></td><td title="VS Code 键盘来源的选择变化事件，非物理按键总数">${measured(g,'keyboardEvents')} 次</td><td title="包含手动保存和自动保存">${measured(g,'saves')} 次</td></tr>`+(expanded?`<tr><td colspan="6" class="detail">${projectDetail(g)}</td></tr>`:'');}).join('')+'</tbody></table></div>'; }
-else{$('content').innerHTML=drawTimeline();restoreScroll();}}
-$('content').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.shift){const strip=[...document.querySelectorAll('.event-strip')].find(el=>el.dataset.bucket===b.dataset.strip);if(strip)strip.scrollBy({left:Number(b.dataset.shift)*strip.clientWidth,behavior:'smooth'});return;}for(const field of ['alias'])if(b.dataset[field]!==undefined){vscode.postMessage({type:'edit',field,project:data.groups[+b.dataset[field]].project});return;}const key=b.dataset.expand!==undefined?'project:'+data.groups[+b.dataset.expand].project:b.dataset.row!==undefined?'row:'+b.dataset.row:null;if(key){state.expanded=state.expanded.includes(key)?state.expanded.filter(x=>x!==key):[...state.expanded,key];const index=b.dataset.expand;draw();document.querySelector('[data-expand="'+index+'"]')?.focus({preventScroll:true});}};
+@media(max-width:300px) {
+  header { flex-wrap:wrap; height:auto }
+  nav { height:32px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="date-group">
+    <button id="prev" aria-label="前一天" title="前一天"><svg viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg></button>
+    <input id="date" type="date" aria-label="日期" min="0001-01-01" max="9999-12-31">
+    <button id="next" aria-label="后一天" title="后一天"><svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></button>
+    <button id="today" hidden>今天</button>
+  </div>
+  <nav aria-label="统计视图">
+    <button id="tableTab" class="selected">表格</button>
+    <button id="timelineTab">时间线</button>
+  </nav>
+  <button id="export" aria-label="导出" title="导出全部历史原始数据（JSON）">
+    <svg viewBox="0 0 16 16"><path d="M8 2v8m-3-3 3 3 3-3M2 10v3.5h12V10"/></svg><span>导出</span>
+  </button>
+</header>
+<div id="warnings" role="status"></div>
+<main id="content"></main>
+<script nonce="__NONCE__">
+'use strict';
+const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : {postMessage(){},getState(){},setState(){}};
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const calendarDate = d => [String(d.getFullYear()).padStart(4,'0'),pad(d.getMonth()+1),pad(d.getDate())].join('-');
+const clock = new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const columns = [
+  ['name','项目','同名项目合并显示，点击项目可展开文件'],
+  ['dwell','实际用时','前台阅读和编辑时间，时:分:秒'],
+  ['added','字符增删','按新增字符数排序，含粘贴和格式化'],
+  ['keyboardEvents','键盘活动','键盘来源的选择变化事件，非物理按键总数'],
+];
+const saved = vscode.getState();
+const state = {
+  view:saved?.view === 'timeline' ? 'timeline' : 'table',
+  expanded:Array.isArray(saved?.expanded) ? saved.expanded.filter(x=>typeof x==='string') : [],
+  sort:columns.some(([key])=>key===saved?.sort) ? saved.sort : 'dwell',
+  ascending:saved?.ascending === true
+};
+let data = {groups:[]};
+let order = [];
+const positions = new Map(), limits = new Map();
+const pageSize = 50;
+const content = $('content');
+
+function duration(ms) {
+  if (ms > 0 && ms < 1000) return '&lt;1秒';
+  const s = Math.floor(ms/1000);
+  return [Math.floor(s/3600), Math.floor(s/60)%60, s%60].map(pad).join(':');
+}
+function minutes(ms) {
+  if (ms > 0 && ms < 60000) return ms < 1000 ? '&lt;1秒' : Math.floor(ms/1000)+'秒';
+  return Math.round(ms/6000)/10+'分钟';
+}
+const integer = new Intl.NumberFormat('zh-CN');
+function measured(r,key) {
+  if (!r.measuredRecords && r.metricsVersion!==2) return '—';
+  return integer.format(r[key] || 0)+(r.legacyRecords ? ' *' : '');
+}
+function delta(r) {
+  return `<span class="plus">+${integer.format(r.added)}</span><span class="minus">-${integer.format(r.deleted)}</span>`;
+}
+function cells(r) {
+  return `<td class="dwell">${duration(r.dwell)}</td><td class="file-metrics">${delta(r)}</td>
+    <td>${measured(r,'keyboardEvents')}<span class="suffix"> 次</span></td>`;
+}
+function fileRow(file) {
+  const path = esc(file.path);
+  const name = String(file.path||'未命名文件').split(/[\\/]/).pop();
+  const kind = name.match(/\.([a-z0-9]{1,4})$/i)?.[1].toUpperCase();
+  return `<tr class="detail-file">
+    <td class="file-cell" title="${path}"><div class="file-location">
+      ${kind ? `<span class="file-kind" aria-hidden="true">${kind}</span>` : ''}
+      <strong>${esc(name)}</strong><span class="path">${path}</span>
+    </div></td>${cells(file)}
+  </tr>`;
+}
+function details(g,i) {
+  const limit = limits.get(g.project) || pageSize;
+  const rest = g.files.length-limit;
+  return `<tbody class="project-detail" aria-label="${esc(g.name)} 文件明细">
+    ${g.files.slice(0,limit).map(fileRow).join('')}
+    ${rest>0?`<tr><td colspan="4"><button class="more" data-more="${i}">再显示 ${Math.min(rest,pageSize)} 个文件（剩余 ${rest} 个）</button></td></tr>`:''}
+  </tbody>`;
+}
+function projectRow(g,i) {
+  const open = state.expanded.includes('project:'+g.project);
+  return `<tbody><tr class="project"><td class="project-cell"><div class="project-name">
+    <button class="chev" data-expand="${i}" aria-label="${open?'收起':'展开'}文件" aria-expanded="${open}" title="${esc(g.name)}">
+      <svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg><span class="name">${esc(g.name)}</span>
+    </button>
+    <button class="pencil" data-alias="${i}" aria-label="重命名项目" title="重命名项目">
+      <svg viewBox="0 0 16 16"><path d="m2 14 3.4-.8 8.3-8.3a1.1 1.1 0 0 0 0-1.6l-1-1a1.1 1.1 0 0 0-1.6 0L2.8 10.6 2 14Zm8-10.5 2.5 2.5"/></svg>
+    </button>
+  </div></td>${cells(g)}</tr></tbody>${open?details(g,i):''}`;
+}
+function table() {
+  const head = columns.map(([key,label,title])=>{
+    const sort = key===state.sort ? ` aria-sort="${state.ascending?'ascending':'descending'}"` : '';
+    return `<th scope="col"${sort}><button data-sort="${key}" title="${title}">${label}</button></th>`;
+  }).join('');
+  const key = state.sort;
+  order = [...data.groups].sort((a,b)=>{
+    if (key==='keyboardEvents' && !!a.measuredRecords!==!!b.measuredRecords) return a.measuredRecords ? -1 : 1;
+    const cmp = key==='name' ? a.name.localeCompare(b.name,'zh-CN') : a[key]-b[key];
+    return state.ascending ? cmp : -cmp;
+  });
+  const total = {};
+  for (const g of order) {
+    for (const field of ['dwell','added','deleted','keyboardEvents','legacyRecords','measuredRecords']) {
+      total[field]=(total[field]||0)+(g[field]||0);
+    }
+  }
+  const footer = order.length>1 ? `<tfoot><tr><td>合计</td>${cells(total)}</tr></tfoot>` : '';
+  return `<table><caption class="sr-only">${esc(data.date)} 项目统计</caption><thead><tr>${head}</tr></thead>${order.map(projectRow).join('')}${footer}</table>`;
+}
+
+function card(item) {
+  return `<article class="event-card">
+    <span class="event-heading"><strong title="${esc(item.name)}">${esc(item.name)}</strong></span>
+    <span class="event-duration" title="跨时段记录按重叠时长分摊">${minutes(item.dwell)}</span>
+    <span class="event-metrics">${esc(item.fileCount ?? item.files.length)} 个文件 · 活跃 ${minutes(item.active)}</span>
+  </article>`;
+}
+function timeline() {
+  return '<div class="timeline">'+data.timeline.buckets.map(bucket=>{
+    const key = String(bucket.start), time = clock.format(bucket.start);
+    const count = bucket.items.length+(bucket.idle>0?1:0);
+    const idle = bucket.idle>0 ? `<div class="event-card idle-card" role="note" title="半小时内未计入项目的时间">
+      <span class="event-heading"><strong>空闲</strong></span><span class="event-duration">${minutes(bucket.idle)}</span></div>` : '';
+    return `<section class="bucket">
+      <time class="bucket-time" title="${esc(new Date(bucket.start).toString())}">${time}</time>
+      <div class="bucket-body">
+        <div class="event-strip cards-${Math.min(4,count)}" data-bucket="${esc(key)}" role="region" aria-label="${time} 项目与空闲">
+          ${bucket.items.map(card).join('')}${idle}
+        </div>
+        <div class="row-tools" hidden>
+          <button data-shift="-1" aria-label="向左查看项目"><svg viewBox="0 0 16 16"><path d="m10 4-4 4 4 4"/></svg></button>
+          <button data-shift="1" aria-label="向右查看项目"><svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></button>
+        </div>
+      </div>
+    </section>`;
+  }).join('')+'</div>';
+}
+function arrows(strip) {
+  const tools = strip.nextElementSibling;
+  const width = strip.clientWidth, end = strip.scrollWidth-width;
+  tools.hidden = end<=1;
+  strip.tabIndex = end>1 ? 0 : -1;
+  tools.firstElementChild.disabled = strip.scrollLeft<=1;
+  tools.lastElementChild.disabled = strip.scrollLeft>=end-1;
+}
+function updateStrips() {
+  for (const strip of content.querySelectorAll('.event-strip')) arrows(strip);
+}
+function draw(restore=false) {
+  const isTable=state.view==='table';
+  for (const tab of ['table','timeline']) {
+    const selected = state.view===tab;
+    $(tab+'Tab').classList.toggle('selected',selected);
+    $(tab+'Tab').setAttribute('aria-pressed',String(selected));
+  }
+  const top = restore ? content.scrollTop : 0, left = restore ? content.scrollLeft : 0;
+  const focus = document.activeElement;
+  const key = ['expand','alias','more','sort'].find(k=>focus?.dataset?.[k]!==undefined);
+  const oldGroup = key && order[+focus.dataset[key]]?.project;
+  content.innerHTML = data.groups.length ? (isTable ? table() : timeline()) : '<div class="empty">当天暂无记录</div>';
+  if (!isTable) {
+    updateStrips();
+    for (const strip of content.querySelectorAll('.event-strip')) {
+      strip.scrollLeft=positions.get(strip.dataset.bucket)||0;
+      strip.onscroll=()=>{ positions.set(strip.dataset.bucket,strip.scrollLeft); arrows(strip); };
+    }
+    updateStrips();
+  }
+  content.scrollTop=top;
+  content.scrollLeft=left;
+  if (restore && key) {
+    const value=key==='sort' ? focus.dataset[key] : order.findIndex(g=>g.project===oldGroup);
+    content.querySelector(`[data-${key}="${value}"]`)?.focus({preventScroll:true});
+  }
+}
+content.onclick = e=>{
+  const b=e.target.closest('button');
+  if (!b) return;
+  const {shift,sort,alias,expand,more}=b.dataset;
+  if (shift) {
+    const strip=b.parentElement.previousElementSibling;
+    strip.scrollBy({left:Number(shift)*strip.clientWidth,behavior:'smooth'});
+  } else if (sort) {
+    state.ascending=state.sort===sort ? !state.ascending : sort==='name';
+    state.sort=sort;
+    vscode.setState(state);
+    draw(true);
+  } else if (alias!==undefined) {
+    vscode.postMessage({type:'edit',field:'alias',project:order[+alias].project});
+  } else if (expand!==undefined) {
+    const group=order[+expand], key='project:'+group.project;
+    const open=!state.expanded.includes(key);
+    state.expanded=open ? [...state.expanded,key] : state.expanded.filter(x=>x!==key);
+    vscode.setState(state);
+    const parent=b.closest('tbody');
+    b.setAttribute('aria-expanded',String(open));
+    b.setAttribute('aria-label',open?'收起文件':'展开文件');
+    if (open) parent.insertAdjacentHTML('afterend',details(group,+expand));
+    else parent.nextElementSibling.remove();
+    b.focus({preventScroll:true});
+  } else if (more!==undefined) {
+    const group=order[+more], offset=limits.get(group.project)||pageSize;
+    limits.set(group.project,offset+pageSize);
+    b.closest('tr').insertAdjacentHTML('beforebegin',group.files.slice(offset,offset+pageSize).map(fileRow).join(''));
+    const rest=group.files.length-offset-pageSize;
+    if (rest>0) b.textContent=`再显示 ${Math.min(pageSize,rest)} 个文件（剩余 ${rest} 个）`;
+    else b.closest('tr').remove();
+  }
+};
+for (const tab of ['table','timeline']) {
+  $(tab+'Tab').onclick=()=>{
+    if (state.view===tab) return;
+    state.view=tab;
+    vscode.setState(state);
+    draw();
+  };
+}
 $('export').onclick=()=>vscode.postMessage({type:'export'});
-$('tableTab').onclick=()=>{state.view='table';draw()};$('timelineTab').onclick=()=>{state.view='timeline';draw()};$('date').onchange=()=>vscode.postMessage({type:'date',value:$('date').value});function shift(n){const d=new Date($('date').value+'T12:00:00');d.setDate(d.getDate()+n);const v=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');vscode.postMessage({type:'date',value:v});} $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
-window.addEventListener('message',e=>{if(e.data.type==='data'){if(scrollDate!==e.data.date){scrollPositions.clear();document.querySelectorAll('.event-strip').forEach(el=>el.scrollLeft=0);scrollDate=e.data.date;}data=e.data;$('date').value=data.date;$('warnings').textContent=(data.warnings||[]).join(' ');draw();}});vscode.postMessage({type:'ready'});
-</script></body></html>
+function selectDay(value) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(value) || value<'0001-01-01') {
+    $('date').value=data.date||'';
+    return;
+  }
+  $('date').value=value;
+  vscode.postMessage({type:'date',value});
+}
+function step(n) {
+  const date=new Date(($('date').value||calendarDate(new Date()))+'T12:00:00');
+  date.setDate(date.getDate()+n);
+  selectDay(calendarDate(date));
+}
+$('date').onchange=()=>selectDay($('date').value);
+$('prev').onclick=()=>step(-1);
+$('next').onclick=()=>step(1);
+$('today').onclick=()=>selectDay(calendarDate(new Date()));
+window.addEventListener('resize',updateStrips);
+window.addEventListener('message',e=>{
+  if (e.data?.type!=='data') return;
+  const sameDate=data.date===e.data.date;
+  if (!sameDate) {
+    positions.clear();
+    limits.clear();
+  }
+  data=e.data;
+  $('date').value=data.date;
+  $('today').hidden=data.date===calendarDate(new Date());
+  $('warnings').textContent=(data.warnings||[]).join(' ');
+  draw(sameDate);
+});
+vscode.postMessage({type:'ready'});
+</script>
+</body>
+</html>

@@ -165,3 +165,77 @@ test('lifecycle regressions',async t=>{
   assert.equal(properties['dashboard.timelineMinMinutes'],undefined);assert.equal(properties['dashboard.idleMinutes'].default,5);
  });
 });
+
+test('idle dashboard polling reuses one daily snapshot and never writes or redraws an unchanged view',async t=>{
+ const h=await harness(t,{nontext:true});
+ await h.open();
+ h.edit();
+ await h.ready();
+ const save=t.mock.method(Storage.prototype,'save');
+ const read=t.mock.method(Storage.prototype,'read');
+ const count=h.messages.length;
+ for (let i=0;i<6;i++) await h.tick();
+ assert.equal(save.mock.callCount(),0);
+ assert.equal(read.mock.callCount(),6);
+ assert.equal(h.messages.length,count);
+ const date=h.messages.at(-1).date;
+ const other=new Storage(h.root,'peer');
+ await other.save([statusRow('external',date,61000)]);
+ await h.tick();
+ assert.equal(h.messages.length,count+1);
+ assert.equal(h.status.text,'$(code) 00:01');
+ const view=h.messages.at(-1);
+ assert.equal(view.groups.length,2);
+ assert(!('rows' in view));
+ assert(!('files' in view.timeline.buckets[0].items[0]));
+ await other.patch('file:///a','alias',{alias:'New name'});
+ await h.tick();
+ assert(h.messages.at(-1).groups.some(g=>g.name==='New name'));
+});
+
+test('large checkpoints seal before new edits and survive midnight and clock rollback',async t=>{
+ const date=require('../src/core').day;
+ let now=new Date(2026,9,15,9,0,0).getTime();
+ t.mock.method(Date,'now',()=>now);
+ const h=await harness(t,{nontext:true});
+ await h.open();
+ await h.ready();
+ const first=date(now);
+ for (let i=0;i<520;i++) {
+  h.callbacks.save({uri:{scheme:'file',fsPath:'/a/'+i,toString:()=>'file:///a/'+i}});
+ }
+ await h.tick();
+ assert.equal(h.messages.at(-1).groups[0].saves,520);
+ h.edit();
+ await h.tick();
+ assert.equal(h.messages.at(-1).groups[0].added,1);
+ now+=3*86400000;
+ await h.tick();
+ assert.equal(h.messages.at(-1).date,date(now));
+ assert.equal(h.messages.at(-1).groups.length,0);
+ now-=3*86400000;
+ h.edit();
+ await h.tick();
+ const rows=(await new Storage(h.root).read(first)).rows;
+ assert.equal(rows.reduce((n,r)=>n+r.saves,0),520);
+ assert.equal(rows.reduce((n,r)=>n+r.added,0),2);
+ assert.equal(h.messages.at(-1).groups[0].added,2);
+ assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+});
+
+test('file URI uses local streaming export and retains metrics removed from table',async t=>{
+ const h=await harness(t), editor=h.v.window.activeTextEditor;
+ const file=path.join(h.root,'history.json');
+ h.destination({scheme:'file',fsPath:file});
+ h.v.workspace.fs.writeFile=()=>{throw Error('Unexpected virtual write');};
+ h.callbacks.selection({kind:1,textEditor:editor});
+ h.callbacks.save(editor.document);
+ h.edit();
+ await h.callbacks['dashboard.export']();
+ const record=JSON.parse(await fs.readFile(file,'utf8')).records[0];
+ assert.equal(record.keyboardEvents,1);
+ assert.equal(record.changeEvents,1);
+ assert.equal(record.saves,1);
+ assert.equal(typeof record.active,'number');
+ assert.deepEqual(h.errors,[]);
+});

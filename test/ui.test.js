@@ -18,7 +18,7 @@ test('merged groups expose workload and legacy unknowns without Jira or worklog 
  dom.window.close();
 });
 
-test('B timeline renders half-hour stamps, project cards, idle cards and table-only project details without filter controls',()=>{
+test('Compact timeline renders half-hour stamps, project cards, idle cards and table-only project details without filter controls',()=>{
  const messages=[],dom=new JSDOM(fs.readFileSync('media/index.html','utf8'),{runScripts:'dangerously',beforeParse(w){w.acquireVsCodeApi=()=>({postMessage:m=>messages.push(m),getState:()=>({view:'timeline'}),setState(){}});}}),w=dom.window,d=w.document;
  const base=new Date(2026,10,24,9).getTime(),rows=Array.from({length:6},(_,i)=>({id:String(i),project:'p'+i,projectName:'Project <script>'+i,uri:'file:///'+i,path:'/a/'+i+'.c',start:base+i*60000,end:base+(i+3)*60000,dwell:180000,active:60000,added:1,deleted:0}));
  rows.push({...rows[0],id:'cross',start:base+29*60000,end:base+33*60000,dwell:240000});
@@ -31,9 +31,9 @@ test('B timeline renders half-hour stamps, project cards, idle cards and table-o
  assert.equal(d.querySelectorAll('.idle-card').length,2);assert(d.querySelector('.idle-card').textContent.includes('11分钟'));
  assert.equal(d.querySelector('[data-event]'),null);assert.equal(d.querySelector('[data-close-detail]'),null);
  d.getElementById('tableTab').click();d.querySelector('[data-expand]').click();
- assert(d.querySelector('.project-detail').textContent.includes('2026-11-24'));assert.equal(d.querySelectorAll('.detail-file').length,1);
+ assert(d.querySelector('caption').textContent.includes('2026-11-24'));assert.equal(d.querySelectorAll('.detail-file').length,1);
  assert.equal(d.querySelectorAll('#content script').length,0);
- assert(d.querySelector('.file-duration').textContent.includes('7'));
+ assert(d.querySelector('.detail-file .dwell').textContent.includes('00:07:00'));
  d.querySelector('[data-expand]').click();assert.equal(d.querySelector('.project-detail'),null);assert.equal(d.activeElement.dataset.expand,'0');
 
  dom.window.close();
@@ -48,5 +48,47 @@ test('idle cards disappear at zero/overbooked slots and projects named idle only
   assert.equal(d.querySelector('.file-location>strong').textContent,'main.c');d.querySelector('[data-expand]').click();d.getElementById('timelineTab').click();
 
  }
+ dom.window.close();
+});
+
+test('compact table keeps four aligned columns across sorting, pagination and refresh',()=>{
+ const messages=[];
+ const dom=new JSDOM(fs.readFileSync('media/index.html','utf8'),{
+  runScripts:'dangerously',
+  beforeParse(w){
+   w.acquireVsCodeApi=()=>({postMessage:m=>messages.push(m),getState:()=>({sort:'saves'}),setState(){}});
+  }
+ });
+ const w=dom.window,d=w.document;
+ const rows=Array.from({length:105},(_,i)=>({
+  project:'a',projectName:'A',uri:'file:///'+i,path:'/a/'+i+'.c',start:0,end:1000,dwell:1000,
+  active:900,changeEvents:100,saves:88,metricsVersion:2,keyboardEvents:1,added:3,deleted:1
+ }));
+ rows.push({...rows[0],project:'b',projectName:'B',keyboardEvents:303});
+ const update=()=>w.dispatchEvent(new w.MessageEvent('message',{data:{
+  type:'data',date:'2026-12-24',groups:summarize(rows),timeline:require('../src/timeline').compactTimeline(rows)
+ }}));
+ update();
+ assert.deepEqual([...d.querySelectorAll('th')].map(el=>el.textContent),['项目','实际用时','字符增删','键盘活动']);
+ assert.equal(d.querySelector('.name').textContent,'A');
+ d.querySelector('[data-expand]').click();
+ assert.equal(d.querySelectorAll('.detail-file').length,50);
+ d.querySelector('[data-more]').click();
+ d.querySelector('[data-more]').click();
+ assert.equal(d.querySelectorAll('.detail-file').length,105);
+ assert.equal(d.querySelector('[data-more]'),null);
+ for (const row of d.querySelectorAll('tr')) assert.equal(row.children.length,4);
+ assert.doesNotMatch(d.querySelector('table').textContent,/活跃|变更|保存/);
+ assert.equal(d.querySelector('tfoot td:last-child').textContent,'408 次');
+ d.querySelector('[data-sort="keyboardEvents"]').click();
+ assert.equal(d.querySelector('.name').textContent,'B');
+ d.querySelector('[data-alias]').click();
+ assert.equal(messages.at(-1).project,'b');
+ update();
+ assert.equal(d.querySelectorAll('.detail-file').length,105);
+ assert.equal(d.querySelector('.detail-file .file-location strong').textContent,'0.c');
+ d.getElementById('prev').click();
+ d.getElementById('prev').click();
+ assert.equal(messages.at(-1).value,'2026-12-22');
  dom.window.close();
 });

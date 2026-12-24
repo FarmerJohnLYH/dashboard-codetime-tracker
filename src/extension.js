@@ -1,153 +1,323 @@
 'use strict';
 const vscode = require('vscode');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const {randomBytes} = require('node:crypto');
-const {Tracker,day,summarize} = require('./core');
-const {Storage,validDay} = require('./storage');
-const {buildExport} = require('./export');
-const {timeline}=require('./timeline');
-const os=require('node:os');
-let tracker,store,panel,status,timer,ctx,exporting;
-let dirty=false,writing=null,viewDay,followToday=true,renderVersion=0,opening=null,lastError='';
-let statusVersion=0,statusDay,statusTotal=0,statusWarnings=[];
-function drawStatus(){
- if(!status)return;
- const minutes=Math.floor(statusTotal/60000);
- status.text=`$(code) ${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
- status.tooltip=['今天实际停留时间（所有项目，小时:分钟）','点击打开代码时间统计',...statusWarnings,lastError].filter(Boolean).join('\n');
+const {Tracker, day, summarize} = require('./core');
+const {Storage, validDay} = require('./storage');
+const {buildExport, exportToFile} = require('./export');
+const {compactTimeline} = require('./timeline');
+
+const checkpointRows = 512;
+let tracker, store, panel, status, timer, ctx, exporting, opening;
+let savedRevision, writing, requested, saveError, lastError;
+let viewDay, followToday, lastRender, renderVersion = 0;
+let statusDay, statusTotal, statusWarnings, statusVersion = 0;
+
+function drawStatus() {
+  if (!status) return;
+  const minutes = Math.floor(statusTotal/60000);
+  const text = `$(code) ${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
+  const tooltip = ['今天实际停留时间（所有项目，小时:分钟）','点击打开代码时间统计',
+    ...statusWarnings,saveError,lastError].filter(Boolean).join('\n');
+  if (status.text !== text) status.text = text;
+  if (status.tooltip !== tooltip) status.tooltip = tooltip;
 }
-async function refreshStatus(){
- const owner=status,source=store,current=tracker,date=day(Date.now()),version=++statusVersion;
- if(!owner)return;
- if(statusDay!==date){statusDay=date;statusTotal=0;statusWarnings=[];drawStatus();}
- try{
-  const {rows,warnings}=await source.read(date);
-  if(owner!==status||version!==statusVersion||date!==day(Date.now()))return;
-  // Disk includes earlier sessions and other windows. Current in-memory rows
-  // replace their saved checkpoints, so pending edits are not counted twice.
-  const latest=new Map(rows.map(r=>[r.id,r]));
-  for(const row of current.rows)if(row.day===date)latest.set(row.id,row);
-  statusTotal=[...latest.values()].reduce((total,row)=>total+row.dwell,0);
-  statusWarnings=warnings;drawStatus();
- }catch(error){if(owner===status&&version===statusVersion)report(error);}
-}
+
 function report(error) {
- if(!status)return;
- const message=error.message||String(error);
- if(message!==lastError){lastError=message;vscode.window.showErrorMessage('Dashboard: '+message);}
- drawStatus();
+  if (!status) return;
+  const message = error.message || String(error);
+  if (message !== lastError) vscode.window.showErrorMessage('Dashboard: '+message);
+  lastError = message;
+  drawStatus();
 }
+
 function target(doc) {
- if(!doc||!['file','vscode-remote'].includes(doc.uri.scheme))return null;
- const folder=vscode.workspace.getWorkspaceFolder(doc.uri);
- return {uri:doc.uri.toString(),path:doc.uri.fsPath,project:folder?folder.uri.toString():doc.uri.toString(),projectName:folder?folder.name:path.basename(doc.uri.fsPath)};
+  if (!doc || !['file','vscode-remote'].includes(doc.uri.scheme)) return null;
+  const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
+  const uri = doc.uri.toString();
+  return {uri, path:doc.uri.fsPath, project:folder ? folder.uri.toString() : uri,
+    projectName:folder ? folder.name : path.basename(doc.uri.fsPath)};
 }
-function currentTarget(){
- // An active Webview can leave activeTextEditor pointing at a visible split editor.
- if(panel?.active)return null;
- const tab=vscode.window.tabGroups?.activeTabGroup?.activeTab;
- if(tab && vscode.TabInputText && !(tab.input instanceof vscode.TabInputText))return null;
- return target(vscode.window.activeTextEditor?.document);
+function currentTarget() {
+  // A webview can leave activeTextEditor pointing at a visible split editor.
+  if (panel?.active) return null;
+  const tab = vscode.window.tabGroups?.activeTabGroup?.activeTab;
+  if (tab && vscode.TabInputText && !(tab.input instanceof vscode.TabInputText)) return null;
+  return target(vscode.window.activeTextEditor?.document);
 }
-function change(){tracker.set(currentTarget(),vscode.window.state.focused,Date.now());dirty=true;}
-function activity(event,selection=false){
- if(!vscode.window.state.focused || !tracker.target)return;
- if(event?.textEditor?.document.uri.toString()!==tracker.target.uri)return;
- if(selection){
-  const kind=vscode.TextEditorSelectionChangeKind;
-  if(event.kind!==kind.Keyboard&&event.kind!==kind.Mouse)return;
-  tracker.interaction(event.kind===kind.Keyboard?'keyboardEvents':'mouseEvents',Date.now());
- }else tracker.activity(Date.now());
- dirty=true;
+function change() {
+  tracker.set(currentTarget(),vscode.window.state.focused,Date.now());
 }
-function flush(){
- if(writing)return writing;
- writing=(async()=>{
-  // Coalesce ticks arriving during a slow write; never queue unbounded snapshots.
-  while(dirty){dirty=false;const rows=tracker.rows.map(r=>({...r}));try{await store.save(rows);const cutoff=day(Date.now()-86400000),saved=new Map(rows.map(r=>[r.id,r]));const keepDays=new Set(tracker.rows.filter(r=>r===tracker.current||!saved.has(r.id)||Object.keys(r).some(k=>r[k]!==saved.get(r.id)[k])).map(r=>r.day));tracker.rows=tracker.rows.filter(r=>r.day>=cutoff||keepDays.has(r.day));}catch(e){dirty=true;report(e);return;}}
-  if(lastError){lastError='';drawStatus();}
- })().finally(()=>{writing=null;});return writing;
+function activity(event,selection=false) {
+  if (!vscode.window.state.focused || !tracker.target) return;
+  if (event?.textEditor?.document.uri.toString()!==tracker.target.uri) return;
+  if (!selection) return tracker.activity(Date.now());
+  const kind = vscode.TextEditorSelectionChangeKind;
+  if (event.kind===kind.Keyboard) tracker.interaction('keyboardEvents',Date.now());
+  if (event.kind===kind.Mouse) tracker.interaction('mouseEvents',Date.now());
 }
-async function render(){
- const owner=panel;if(!owner)return;
- const version=++renderVersion;
- if(followToday)viewDay=day(Date.now());const date=viewDay;
- await flush();const {rows:diskRows,warnings}=await store.read(date);const meta=await store.metadata();
- const latest=new Map(diskRows.map(r=>[r.id,r]));
- for(const row of tracker.rows)if(row.day===date)latest.set(row.id,{...row});
- const rows=[...latest.values()];
- if(lastError)warnings.push('记录尚未保存，将自动重试：'+lastError);
- if(owner!==panel||version!==renderVersion)return;
- await owner.webview.postMessage({type:'data',date,warnings,groups:summarize(rows,meta),timeline:timeline(rows,meta),rows:rows.map(r=>({...r,name:meta[r.project]?.alias||r.projectName}))});
+
+// A new file per completed batch keeps frequent checkpoints small. Never forget
+// a live row until the entire immutable snapshot has been saved successfully.
+function rotateIfNeeded() {
+  if (savedRevision !== tracker.revision || !tracker.rows.length) return;
+  if (tracker.rows.length < checkpointRows && tracker.oldestDay === day(Date.now())) return;
+  store = new Storage(store.root);
+  tracker.seal();
 }
-async function editMeta(projects){
- const meta=await store.metadata(),m=meta[projects[0]]||{};
- const value=await vscode.window.showInputBox({title:'项目重命名',prompt:'修改当前合并组的全部项目显示名称；同名自动合并，完整路径及历史保留',value:m.alias||''});
- if(value===undefined)return;
- for(const project of projects)await store.patch(project,'alias',{alias:value.trim()});
- await render();
-}
-function exportRaw(){
- if(exporting)return exporting;
- exporting=(async()=>{
-  const date=followToday?day(Date.now()):viewDay;
-  const destination=await vscode.window.showSaveDialog({title:'保存统计原始数据',defaultUri:vscode.Uri.file(path.join(os.homedir(),'dashboard-raw-all.json')),filters:{JSON:['json']},saveLabel:'导出'});
-  if(!destination)return;
-  tracker.tick(Date.now());dirty=true;
-  await flush();
-  const payload=await buildExport(store,tracker.rows,{scope:'all',date});
-  await vscode.workspace.fs.writeFile(destination,Buffer.from(JSON.stringify(payload,null,2)+'\n','utf8'));
-  const message=`已导出 ${payload.records.length} 条原始记录。`;
-  if(payload.warnings.length)await vscode.window.showWarningMessage(message+' 部分损坏记录无法读取，详见 JSON 中的 warnings；原文件已保留。');
-  else await vscode.window.showInformationMessage(message);
- })().catch(report).finally(()=>{exporting=null;});
- return exporting;
-}
-async function message(m){
- if(!m||typeof m!=='object')return;
- try{
-  if(m.type==='ready')await render();
-  else if(m.type==='export')await exportRaw();
-  else if(m.type==='date'&&validDay(m.value)){viewDay=m.value;followToday=viewDay===day(Date.now());await render();}
-  else if(m.type==='edit'&&m.field==='alias'&&typeof m.project==='string'){
-   const {rows}=await store.read(viewDay),meta=await store.metadata();
-   const live=tracker.rows.filter(r=>r.day===viewDay),latest=new Map([...rows,...live].map(r=>[r.id,r]));
-   const group=summarize([...latest.values()],meta).find(g=>g.projects.includes(m.project));
-   if(group)await editMeta(group.projects);
+function flush() {
+  if (writing) {
+    requested = true;
+    return writing;
   }
- }catch(e){report(e);}
+  if (savedRevision === tracker.revision) {
+    rotateIfNeeded();
+    return;
+  }
+  writing = (async()=>{
+    do {
+      requested = false;
+      const revision = tracker.revision;
+      try {
+        await store.save(tracker.rows.map(row=>({...row})));
+      } catch (error) {
+        const message = error.message || String(error);
+        if (saveError !== message) vscode.window.showErrorMessage('Dashboard: '+message);
+        saveError = message;
+        drawStatus();
+        return;
+      }
+      savedRevision = revision;
+      if (saveError) {
+        saveError = '';
+        drawStatus();
+      }
+      rotateIfNeeded();
+    } while (requested && savedRevision !== tracker.revision);
+  })().finally(()=>{ writing = null; });
+  return writing;
 }
-async function open(){
- if(panel){panel.reveal();return;}if(opening)return opening;
- opening=(async()=>{
-  const template=await fs.readFile(path.join(ctx.extensionPath,'media','index.html'),'utf8');
-  const owner=vscode.window.createWebviewPanel('dashboard','Dashboard',vscode.ViewColumn.Active,{enableScripts:true,localResourceRoots:[]});panel=owner;
-  owner.onDidDispose(()=>{if(panel===owner){panel=null;++renderVersion;change();}});
-  owner.onDidChangeViewState?.(()=>change());
-  owner.webview.onDidReceiveMessage(message);
-  owner.webview.html=template.replaceAll('__NONCE__',randomBytes(16).toString('hex'));
+
+// Exclude the on-disk checkpoint of this window. The tracker owns its entire
+// current session. Every sealed session is picked up by the next disk read.
+function snapshot(date) {
+  const source = store;
+  return {date, source, result:source.read(date,{excludeSession:true})};
+}
+function mergeRows(disk,date) {
+  const rows = new Map();
+  for (const r of disk.rows) rows.set(r.id,r);
+  for (const r of tracker.rows) if (r.day===date) rows.set(r.id,r);
+  return [...rows.values()];
+}
+async function refreshStatus(shared) {
+  const owner = status, date = day(Date.now()), version = ++statusVersion;
+  if (!owner) return;
+  if (statusDay!==date) {
+    statusDay=date;
+    statusTotal=0;
+    statusWarnings=[];
+    drawStatus();
+  }
+  try {
+    const read = shared?.date===date ? shared : snapshot(date);
+    const disk = await read.result;
+    if (owner!==status || version!==statusVersion || date!==day(Date.now())) return;
+    if (read.source!==store) return refreshStatus();
+    if (disk.dwell===undefined) {
+      statusTotal = mergeRows(disk,date).reduce((n,r)=>n+r.dwell,0);
+    } else {
+      statusTotal = disk.dwell;
+      for (const r of tracker.rows) if (r.day===date) statusTotal+=r.dwell;
+    }
+    statusWarnings = disk.warnings;
+    lastError = '';
+    drawStatus();
+  } catch (error) {
+    if (owner===status && version===statusVersion) report(error);
+  }
+}
+
+async function render(shared) {
+  const owner = panel;
+  if (!owner) return;
+  const version = ++renderVersion;
+  if (followToday) viewDay = day(Date.now());
+  const date = viewDay;
+  if (!shared) await flush();
+  if (owner!==panel || version!==renderVersion) return;
+  const read = shared?.date===date ? shared : snapshot(date);
+  const [disk,meta] = await Promise.all([read.result,read.source.metadata({snapshot:true})]);
+  if (owner!==panel || version!==renderVersion) return;
+  if (read.source!==store) return render();
+  const revision = tracker.rows.some(r=>r.day===date) ? tracker.revision : 0;
+  // A newly created/revealed webview must always receive its first payload.
+  if (shared && lastRender?.date===date && lastRender.disk===disk.revision &&
+      lastRender.meta===meta && lastRender.live===revision && lastRender.error===saveError) return;
+  const rows = mergeRows(disk,date);
+  const warnings = [...disk.warnings];
+  if (saveError) warnings.push('记录尚未保存，将自动重试：'+saveError);
+  const groups = summarize(rows,meta);
+  // No raw history, repeated URI list or time-slot file details in the webview.
+  for (const group of groups) {
+    delete group.projects;
+    group.files = group.files.map(({path,dwell,added,deleted,keyboardEvents,legacyRecords,measuredRecords})=>
+      ({path,dwell,added,deleted,keyboardEvents,legacyRecords,measuredRecords}));
+  }
+  const next = {date,disk:disk.revision,meta,live:revision,error:saveError};
+  const sent = await owner.webview.postMessage({type:'data',date,warnings,groups,timeline:compactTimeline(rows,meta)});
+  if (sent!==false && version===renderVersion) lastRender=next;
+}
+
+async function tick() {
+  const owner = status, version = renderVersion;
+  if (!owner) return;
+  tracker.tick(Date.now());
+  await flush();
+  if (status!==owner) return;
+  const read = snapshot(day(Date.now()));
+  const update = refreshStatus(read);
+  if (panel?.visible && version===renderVersion) await render(read).catch(report);
+  await update;
+}
+
+async function editMeta(project) {
+  const date = viewDay;
+  const [disk,meta] = await Promise.all([store.read(date),store.metadata()]);
+  if (viewDay!==date) return;
+  const group = summarize(mergeRows(disk,date),meta).find(g=>g.projects.includes(project));
+  if (!group) return;
+  const value = await vscode.window.showInputBox({
+    title:'项目重命名', prompt:'为同组项目设置显示名称。同名自动合并，路径和历史记录保留。',
+    value:meta[project]?.alias || ''
+  });
+  if (value===undefined) return;
+  for (const id of group.projects) await store.patch(id,'alias',{alias:value.trim()});
+  await render();
+}
+
+async function writeExport(destination) {
+  const options = {scope:'all'};
+  if (destination.scheme==='file') return exportToFile(destination.fsPath,store,tracker.rows,options);
+  // Virtual file providers accept one complete Uint8Array.
+  const payload = await buildExport(store,tracker.rows,options);
+  await vscode.workspace.fs.writeFile(destination,Buffer.from(JSON.stringify(payload,null,2)+'\n','utf8'));
+  return {count:payload.records.length,warnings:payload.warnings};
+}
+function exportRaw() {
+  if (exporting) return exporting;
+  exporting = (async()=>{
+    const destination = await vscode.window.showSaveDialog({
+      title:'保存统计原始数据', defaultUri:vscode.Uri.file(path.join(os.homedir(),'dashboard-raw-all.json')),
+      filters:{JSON:['json']}, saveLabel:'导出'
+    });
+    if (!destination) return;
+    tracker.tick(Date.now());
+    await flush();
+    const {count,warnings} = await writeExport(destination);
+    const message = `已导出 ${count} 条原始记录。`;
+    if (warnings.length) await vscode.window.showWarningMessage(message+' 部分记录无法读取，详见 JSON 中的 warnings。原文件已保留。');
+    else await vscode.window.showInformationMessage(message);
+  })().catch(report).finally(()=>{exporting=null;});
+  return exporting;
+}
+
+async function message(m) {
+  if (!m || typeof m!=='object') return;
+  try {
+    if (m.type==='ready') await render();
+    else if (m.type==='export') await exportRaw();
+    else if (m.type==='date' && validDay(m.value)) {
+      viewDay=m.value;
+      followToday=viewDay===day(Date.now());
+      await render();
+    } else if (m.type==='edit' && m.field==='alias' && typeof m.project==='string') {
+      await editMeta(m.project);
+    }
+  } catch (error) { report(error); }
+}
+async function open() {
+  if (panel) return panel.reveal();
+  if (opening) return opening;
+  const current=tracker;
+  opening=(async()=>{
+    const template=await fs.readFile(path.join(ctx.extensionPath,'media','index.html'),'utf8');
+    if (current!==tracker || !status) return;
+    const owner=vscode.window.createWebviewPanel('dashboard','Dashboard',vscode.ViewColumn.Active,
+      {enableScripts:true,localResourceRoots:[]});
+    panel=owner;
+    owner.onDidDispose(()=>{
+      if (panel!==owner) return;
+      panel=null;
+      lastRender=null;
+      ++renderVersion;
+      change();
+    });
+    owner.onDidChangeViewState?.(()=>{ if (owner===panel) change(); });
+    owner.webview.onDidReceiveMessage(m=>owner===panel && message(m));
+    owner.webview.html=template.replaceAll('__NONCE__',randomBytes(16).toString('hex'));
+    change();
+  })().finally(()=>{opening=null;});
+  return opening;
+}
+
+function idleInterval() {
+  return vscode.workspace.getConfiguration('dashboard').get('idleMinutes',5)*60000;
+}
+function activate(context) {
+  ctx=context;
+  exporting=writing=panel=opening=lastRender=null;
+  savedRevision=0;
+  requested=false;
+  saveError=lastError='';
+  statusDay=viewDay=day(Date.now());
+  followToday=true;
+  store=new Storage(context.globalStorageUri.fsPath);
+  tracker=new Tracker(idleInterval());
+  statusTotal=0;
+  statusWarnings=[];
+  status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,1);
+  status.name='Dashboard 今日总时间';
+  status.command='dashboard.open';
+  drawStatus();
+  status.show();
+  context.subscriptions.push(status,
+    vscode.commands.registerCommand('dashboard.open',()=>open().catch(report)),
+    vscode.commands.registerCommand('dashboard.export',exportRaw),
+    vscode.window.onDidChangeActiveTextEditor(change),
+    vscode.window.onDidChangeWindowState(change),
+    vscode.workspace.onDidChangeConfiguration(event=>{
+      if (event?.affectsConfiguration && !event.affectsConfiguration('dashboard.idleMinutes')) return;
+      tracker.tick(Date.now());
+      tracker.idle=idleInterval();
+    }),
+    vscode.window.onDidChangeTextEditorSelection(e=>activity(e,true)),
+    vscode.window.onDidChangeTextEditorVisibleRanges(e=>activity(e)),
+    vscode.workspace.onDidSaveTextDocument(doc=>{
+      const t=target(doc);
+      if (t) tracker.save(t,Date.now());
+    }),
+    vscode.workspace.onDidChangeTextDocument(e=>{
+      if (!e.contentChanges.length) return;
+      const t=target(e.document);
+      if (t) tracker.edit(t,e.contentChanges,e.reason,Date.now());
+    }));
+  if (vscode.window.tabGroups?.onDidChangeTabs) context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(change));
+  if (vscode.workspace.onDidChangeWorkspaceFolders) context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(change));
   change();
- })().finally(()=>opening=null);return opening;
+  timer=setInterval(tick,10000);
+  context.subscriptions.push({dispose:()=>clearInterval(timer)});
+  return refreshStatus();
 }
-function activate(context){
- ctx=context;exporting=null;dirty=false;writing=null;panel=null;opening=null;lastError='';renderVersion=0;
- viewDay=day(Date.now());followToday=true;
- store=new Storage(context.globalStorageUri.fsPath);
- tracker=new Tracker(vscode.workspace.getConfiguration('dashboard').get('idleMinutes',5)*60000);
- statusDay=day(Date.now());statusTotal=0;statusWarnings=[];
- status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,1);status.name='Dashboard 今日总时间';status.command='dashboard.open';drawStatus();status.show();
- context.subscriptions.push(status,vscode.commands.registerCommand('dashboard.open',()=>open().catch(report)),
- vscode.commands.registerCommand('dashboard.export',exportRaw),
- vscode.window.onDidChangeActiveTextEditor(change),vscode.window.onDidChangeWindowState(change),
- vscode.workspace.onDidChangeConfiguration(()=>{tracker.tick(Date.now());tracker.idle=vscode.workspace.getConfiguration('dashboard').get('idleMinutes',5)*60000;if(panel)render().catch(report);}),
- vscode.window.onDidChangeTextEditorSelection(e=>activity(e,true)),vscode.window.onDidChangeTextEditorVisibleRanges(e=>activity(e)),
- vscode.workspace.onDidSaveTextDocument(doc=>{const t=target(doc);if(t){tracker.save(t,Date.now());dirty=true;}}),
- vscode.workspace.onDidChangeTextDocument(e=>{const t=target(e.document);if(t&&e.contentChanges.length){tracker.edit(t,e.contentChanges,e.reason,Date.now());dirty=true;}}));
- if(vscode.window.tabGroups?.onDidChangeTabs)context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(change));
- change();timer=setInterval(()=>{tracker.tick(Date.now());dirty=true;flush();if(panel?.visible)render().catch(report);return refreshStatus();},10000);
- context.subscriptions.push({dispose:()=>clearInterval(timer)});
- return refreshStatus();
+async function deactivate() {
+  clearInterval(timer);
+  ++statusVersion;
+  ++renderVersion;
+  status=panel=lastRender=null;
+  if (!tracker) return;
+  tracker.tick(Date.now());
+  await flush();
 }
-async function deactivate(){clearInterval(timer);++statusVersion;status=null;if(!tracker)return;tracker.tick(Date.now());dirty=true;await flush();}
 module.exports={activate,deactivate};
